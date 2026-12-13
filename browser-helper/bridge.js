@@ -10,14 +10,14 @@
   const drop = () => { for (const requestId of requests) publish({kind:'error',requestId,error:STALE}); requests.clear(); };
   window.addEventListener('message', event => {
     if (event.source !== window || event.origin !== location.origin || event.data?.channel !== 'egress-browser-client') return;
-    const {kind,requestId,ip,provider,skip,only} = event.data;
+    const {kind,requestId,ip,provider,skip,only,selfCheck} = event.data;
     if (!live()) { if (['discover','lookup'].includes(kind) && typeof requestId === 'string') publish({kind:'error',requestId,error:STALE}); drop(); return; }
     if (kind === 'discover') return publish({kind:'ready',requestId,version});
     if (kind === 'cancel') { send({kind,requestId}).catch(()=>{}); return; }
     if (kind === 'focus' && typeof requestId === 'string' && typeof provider === 'string') { send({kind,requestId,provider}).catch(()=>{}); return; }
     if (kind !== 'lookup' || typeof requestId !== 'string' || typeof ip !== 'string') return;
     requests.add(requestId);
-    send({kind,requestId,ip,skip,only}).then(report => {if(!report?.started){requests.delete(requestId);publish({kind:'report',requestId,report});}}).catch(()=>{requests.delete(requestId);publish({kind:'error',requestId,error:live() ? '插件连接中断，请重新加载扩展并刷新页面' : STALE});});
+    send({kind,requestId,ip,skip,only,selfCheck:selfCheck === true}).then(report => {if(!report?.started){requests.delete(requestId);publish({kind:'report',requestId,report});}}).catch(()=>{requests.delete(requestId);publish({kind:'error',requestId,error:live() ? '插件连接中断，请重新加载扩展并刷新页面' : STALE});});
   });
   // Each source as soon as it answers, and pages waiting on a human check.
   chrome.runtime.onMessage.addListener(message => {

@@ -31,22 +31,22 @@
       "./src/ipinfo-page.js": "./src/ipinfo-page.js?v=3.4",
       "./src/ipsuper.js": "./src/ipsuper.js?v=3.4",
       "./src/mock.js": "./src/mock.js?v=3.1",
-      "./src/mock-fixtures.js": "./src/mock-fixtures.js?v=3.3",
+      "./src/mock-fixtures.js": "./src/mock-fixtures.js?v=3.5",
       "./src/own-keys.js": "./src/own-keys.js?v=4.1",
-      "./src/page-extract.js": "./src/page-extract.js?v=4.2",
+      "./src/page-extract.js": "./src/page-extract.js?v=4.4",
       "./src/page-lookups.js": "./src/page-lookups.js?v=7.1",
-      "./src/page-providers.js": "./src/page-providers.js?v=1",
+      "./src/page-providers.js": "./src/page-providers.js?v=3",
       "./src/probes.js": "./src/probes.js?v=8",
-      "./src/provider-pages.js": "./src/provider-pages.js?v=4.4",
-      "./src/render.js": "./src/render.js?v=4.51",
-      "./src/score.js": "./src/score.js?v=5.14",
-      "./src/sources.js": "./src/sources.js?v=3.10",
+      "./src/provider-pages.js": "./src/provider-pages.js?v=4.9",
+      "./src/render.js": "./src/render.js?v=4.55",
+      "./src/score.js": "./src/score.js?v=5.16",
+      "./src/sources.js": "./src/sources.js?v=3.15",
       "./src/supplements.js": "./src/supplements.js?v=3",
       "./src/util.js": "./src/util.js?v=4.1"
     }
   }
   </script>
-  <script type="module" src="./src/main.js?v=4.48"></script>
+  <script type="module" src="./src/main.js?v=4.50"></script>
   <script type="module" src="./src/shell.js?v=1"></script>
 </head>
 <body>
@@ -123,13 +123,13 @@
     <section class="card" id="breakdown-card"><h2 class="card-title">评分明细 <small>IP 本身与连接实测分开计；每类有上限，标 ? 的项证据不足或可能误判，按比例计</small></h2><div id="breakdown" class="breakdown"></div></section>
 
     <section class="card" id="type-results">
-      <div class="type-heading"><h2 class="card-title">多源 IP 类型</h2><a id="browser-helper-download" class="small" href="./downloads/egress-browser-helper-v1.3.6.zip" download="egress-browser-helper-v1.3.6.zip">Chrome 插件 v1.3.6 ↓</a></div>
+      <div class="type-heading"><h2 class="card-title">多源 IP 类型</h2><a id="browser-helper-download" class="small" href="./downloads/egress-browser-helper-v1.3.8.zip" download="egress-browser-helper-v1.3.8.zip">Chrome 插件 v1.3.8 ↓</a></div>
       <p id="auto-page-status" class="muted small" role="status" aria-live="polite"></p>
       <p id="chrome-challenges" class="small"></p>
       <div id="types" class="table-wrap"></div>
       <details id="lookup-details" class="lookup-details"><summary>查询详情</summary><div class="table-wrap"><table class="lookup-table"><thead><tr><th>来源</th><th>通道</th><th>状态</th><th>结果 / 失败原因</th><th>耗时</th></tr></thead><tbody id="lookup-detail-rows"></tbody></table></div></details>
       <details class="type-tools" id="browser-helper-install"><summary>安装与手动导入</summary>
-      <p class="muted small">服务器自动补充；插件使用当前浏览器会话读取 18 个来源。人机验证由你手动完成，通过后自动补充。</p>
+      <p class="muted small">服务器自动补充；插件使用当前浏览器会话读取 20 个来源，其中 IPPure 只在检测本机出口时读取。人机验证由你手动完成，通过后自动补充。</p>
       <p id="browser-helper-store" class="small" hidden></p>
       <p class="small">离线安装（Chrome、Edge 等 Chromium 浏览器）：</p>
       <ol><li>下载 ZIP，解压到单独的文件夹。</li><li>打开 <code>chrome://extensions</code>（Edge 为 <code>edge://extensions</code>），开启“开发者模式”。</li><li>点击“加载已解压的扩展程序”，选择直接包含 <code>manifest.json</code> 的文件夹。更新时将新版文件解压到原安装目录，再点“重新加载”。</li><li>刷新本页，点击“查询”。</li></ol>

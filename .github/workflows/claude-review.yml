@@ -133,6 +133,7 @@ jobs:
           # --setting-sources user ignores the PR's .claude/settings*.json.
           # dontAsk denies every tool call outside the read-only allowlist.
           cd "$GITHUB_WORKSPACE/source"
+          status=0
           claude --print --bare \
             --model claude-opus-5-5 \
             --effort high \
@@ -145,11 +146,20 @@ jobs:
               'Bash(git diff:*)' 'Bash(git show:*)' 'Bash(git log:*)' \
               'Bash(git merge-base:*)' 'Bash(git rev-parse:*)' \
               'Bash(git ls-files:*)' 'Bash(git blame:*)' \
-            < "$prompt" > "$result"
+            < "$prompt" > "$result" || status=$?
 
-          if ! jq -e '.subtype == "success" and .is_error == false and (.result | length > 0)' "$result" > /dev/null; then
-            jq -c '{subtype, is_error, num_turns}' "$result" || true
-            echo '::error::Claude did not finish the review.'
+          # The CLI reports API and run errors in its JSON result, not on stderr,
+          # so print that result when the run fails. jq -c keeps it on one line
+          # and the annotation escapes %, CR and LF, so text from the run cannot
+          # start a workflow command.
+          if [ "$status" -ne 0 ] || ! jq -e '.subtype == "success" and .is_error == false and (.result | length > 0)' "$result" > /dev/null 2>&1; then
+            if jq -e 'type == "object"' "$result" > /dev/null 2>&1; then
+              jq -c '{subtype, is_error, num_turns, errors, result: (.result | if type == "string" then .[0:2000] else . end)}' "$result"
+              reason="$(jq -r '(.result // .errors // .subtype) | tostring | .[0:300] | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A")' "$result")" || reason='unreadable result'
+            else
+              reason="no JSON result ($(wc -c < "$result") bytes on stdout; stderr is above)"
+            fi
+            echo "::error title=Claude did not finish the review::Claude Code exit code $status: $reason"
             exit 1
           fi
           jq -r '"Turns: \(.num_turns) · cost: $\(.total_cost_usd)"' "$result" >> "$GITHUB_STEP_SUMMARY"

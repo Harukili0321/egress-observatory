@@ -15,17 +15,17 @@ For the Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons (AMO) and, opt
 
 **名称**：Egress 自动网页查询
 
-**简短说明**（少于 132 个字符）：为 Egress 补充 18 个 IP 情报来源，逐源展示类型与风险；人机验证手动完成，临时标签自动清理。
+**简短说明**（少于 132 个字符）：为 Egress 补充 20 个 IP 情报来源，逐源展示类型与风险；人机验证手动完成，临时标签自动清理。
 
 **详细说明**：
 
-Egress 自动网页查询为 Egress IP 质量检测页面补充公开情报。扩展随 Egress 查询访问 18 个固定来源，从匹配目标 IP 的结果页或公开 JSON 接口中读取网络归属、位置、ASN、使用类型、公司类型、VPN / 代理 / Tor 等标记，以及来源提供的风险分和信任分。
+Egress 自动网页查询为 Egress IP 质量检测页面补充公开情报。扩展随 Egress 查询访问 20 个固定来源（其中 IPPure 只在检测本机出口时访问），从匹配目标 IP 的结果页或公开 JSON 接口中读取网络归属、位置、ASN、使用类型、公司类型、VPN / 代理 / Tor 等标记，以及来源提供的风险分和信任分。
 
 结果逐源回到发起查询的页面，补齐已有数据库记录；查询详情显示读取状态、失败原因与耗时。支持 IPv4 和 IPv6，实际字段和可用性取决于来源。
 
 扩展使用当前浏览器会话访问来源页面，尽量复用已打开的同一目标结果页，用户原有标签保持原状。新建标签归入“Egress 自动查询”临时组，读取完成后关闭；停止等待、切换查询或离开、关闭发起页面会清理本轮创建的标签。遇到人机验证时，点击 Egress 的“去验证”并手动完成；扩展保留该标签等待，通过后继续读取。扩展不会点击、求解或绕过验证码，也不保证绕过来源的登录、额度或访问限制。
 
-目标 IP 会发送到指定查询来源，提取结果只返回发起查询的 Egress 标签页。扩展不读取或导出 Cookie、账号凭据或 API key；来源页仍由浏览器按正常规则使用自身会话。公开 JSON 请求不带浏览器会话凭据。成功结果按来源和 IP 在内存中最多保留 128 项，在原始成功时间后 10 分钟内可复用；扩展后台停止后缓存消失。扩展没有统计、遥测、广告追踪或数据销售。
+目标 IP 会发送到指定查询来源，提取结果只返回发起查询的 Egress 标签页。IPPure 的本机信息接口不接收目标 IP，只在检测本机出口时请求，它和访问任何网站一样能看到浏览器当前的出口地址；返回的出口与目标不一致时不回传其字段。扩展不读取或导出 Cookie、账号凭据或 API key；来源页仍由浏览器按正常规则使用自身会话。公开 JSON 请求不带浏览器会话凭据。成功结果按来源和 IP 在内存中最多保留 128 项，在原始成功时间后 10 分钟内可复用；扩展后台停止后缓存消失。扩展没有统计、遥测、广告追踪或数据销售。
 
 安装后打开 https://blackslience-reaper.github.io/egress-observatory/ ，刷新页面并点击“查询”或“重新检测”。该页面也提供离线 ZIP 与安装步骤。Chrome、Edge 与 Opera 使用同一个安装包；Firefox 140 及以上桌面版使用由同一份代码生成的 Firefox 包。
 
@@ -38,7 +38,8 @@ Egress 自动网页查询为 Egress IP 质量检测页面补充公开情报。�
 - `tabGroups`：设置本轮临时查询组的名称与颜色，便于用户识别；本轮标签全部关闭后临时组消失。
 - `https://ipsuper.com/*`：读取目标报告中的具名数据库类型表、风险百分比与风险标记矩阵，用于补齐 Egress 中相应数据库的字段。
 - `https://ipinfo.io/*`、`https://www.ip2location.io/*`、`https://ipregistry.co/*`、`https://ipdata.co/*`、`https://db-ip.com/*`：读取这些网络归属与位置网页中匹配目标 IP 的 ASN、组织、公司、位置、使用类型与已公开的风险字段；每个域名对应一个固定来源。
-- `https://iphub.info/*`、`https://www.ipqualityscore.com/*`、`https://scamalytics.com/*`、`https://viz.greynoise.io/*`、`https://www.abuseipdb.com/*`、`https://proxycheck.io/*`：读取这些风险与威胁网页中匹配目标 IP 的风险分、代理 / VPN / Tor / 机房与滥用或扫描标记，以及其提供的网络归属字段；每个域名对应一个固定来源。
+- `https://iphub.info/*`、`https://www.ipqualityscore.com/*`、`https://scamalytics.com/*`、`https://viz.greynoise.io/*`、`https://www.abuseipdb.com/*`、`https://proxycheck.io/*`、`https://app.crowdsec.net/*`：读取这些风险与威胁网页中匹配目标 IP 的风险分、代理 / VPN / Tor / 机房与滥用或扫描标记、CrowdSec 社区信誉与攻击行为，以及其提供的网络归属字段；每个域名对应一个固定来源。CrowdSec 结果页还读取该页自身查询请求的 HTTP 状态，用于区分未上报、额度用尽与仍在加载。
+- `https://my.ippure.com/*`：Egress 检测本机出口时请求 IPPure 的本机信息接口 `/v1/info`（`credentials: 'omit'`），读取风险系数、住宅 / 机房与原生 / 广播字段。该接口不接收目标 IP，只描述发起请求的出口；返回的出口与目标一致才回传，检测别人的 IP 时不请求。
 - `https://blackbox.ipinfo.app/*`、`https://api.ipquery.io/*`、`https://api.ipapi.is/*`、`https://www.iplocate.io/*`、`https://json.geoiplookup.io/*`、`http://ip-api.com/*`：直接请求各来源针对目标 IP 的公开 JSON，并提取其可用的类型、位置、ASN 与风险字段。请求使用 `credentials: 'omit'`。ip-api.com 的免费入口为明文 HTTP；其余固定入口为 HTTPS。当前包保留现有协议，提交时应如实披露此 HTTP 路径。
 
 所有 host 权限均覆盖指定协议和域名的所有路径；实际入口来自包内 `page-providers.js`，权限只用于该次 IP 查询。桥接脚本仅匹配线上 Egress 项目路径和 `localhost:4187` / `127.0.0.1:4187` 本地页面，后台再核对发送方，只把报告回传给本轮发起标签。
@@ -67,17 +68,17 @@ Egress 自动网页查询为 Egress IP 质量检测页面补充公开情报。�
 
 **Name**: Egress Browser Helper
 
-**Short description** (under 132 characters): Add 18 IP intelligence sources to Egress, inspect network and risk fields, and clean up temporary query tabs.
+**Short description** (under 132 characters): Add 20 IP intelligence sources to Egress, inspect network and risk fields, and clean up temporary query tabs.
 
 **Detailed description**:
 
-Egress Browser Helper supplements the Egress IP quality page with public intelligence from 18 fixed providers. During an Egress query, it reads matching result pages or public JSON endpoints for the target IP's network ownership, location, ASN, usage and company types, VPN / proxy / Tor indicators, and available risk and trust scores.
+Egress Browser Helper supplements the Egress IP quality page with public intelligence from 20 fixed providers (IPPure only when Egress checks the browser's own exit). During an Egress query, it reads matching result pages or public JSON endpoints for the target IP's network ownership, location, ASN, usage and company types, VPN / proxy / Tor indicators, and available risk and trust scores.
 
 Results return to the initiating Egress page one provider at a time and supplement existing database records. Query details show progress, failure reasons and elapsed time. IPv4 and IPv6 are supported; available fields and access depend on each provider.
 
 The extension uses the current browser session for provider pages. An already-open matching result page may be reused without navigating or closing it. New tabs are placed in a temporary “Egress 自动查询” group where possible and closed after extraction. Stopping a wait, changing the query, leaving or closing the initiating page cleans up the job's temporary tabs. When a CAPTCHA appears, use Egress's verification link and complete it manually. The extension keeps the tab open and resumes reading afterward. It never clicks, solves or bypasses CAPTCHAs and does not bypass provider login, quota or access restrictions.
 
-The target IP is sent to the specified lookup providers. Extracted results return only to the Egress tab that started the query. The extension does not read or export cookies, account credentials or API keys. Provider pages retain their normal browser-managed sessions; public JSON requests omit browser session credentials. Successful results are cached by provider and IP in memory, up to 128 entries, and reused for 10 minutes from their original success timestamp. Cache data disappears when the extension's background stops. The extension has no analytics, telemetry, ad tracking or data sales.
+The target IP is sent to the specified lookup providers. Extracted results return only to the Egress tab that started the query. IPPure's self-lookup endpoint receives no target IP and is requested only when Egress checks the browser's own exit; like any website, it sees the browser's current exit address. Its fields are returned only when that exit matches the target. The extension does not read or export cookies, account credentials or API keys. Provider pages retain their normal browser-managed sessions; public JSON requests omit browser session credentials. Successful results are cached by provider and IP in memory, up to 128 entries, and reused for 10 minutes from their original success timestamp. Cache data disappears when the extension's background stops. The extension has no analytics, telemetry, ad tracking or data sales.
 
 After installation, open https://blackslience-reaper.github.io/egress-observatory/ , refresh the page and start a query or rerun detection. The page also provides an offline ZIP and installation steps. Chrome, Edge and Opera use the same package; Firefox 140 and later on desktop use a Firefox package generated from the same code.
 
@@ -90,7 +91,8 @@ After installation, open https://blackslience-reaper.github.io/egress-observator
 - `tabGroups`: name and color the temporary query group for recognition; the group disappears after its last tab closes.
 - `https://ipsuper.com/*`: read named database usage/company types, risk percentages and the indicator matrix for the target IP to supplement the corresponding Egress records.
 - `https://ipinfo.io/*`, `https://www.ip2location.io/*`, `https://ipregistry.co/*`, `https://ipdata.co/*`, `https://db-ip.com/*`: read target-matched ASN, organization, company, location, usage type and available public risk fields from these network and location pages. Each host is a separate fixed provider.
-- `https://iphub.info/*`, `https://www.ipqualityscore.com/*`, `https://scamalytics.com/*`, `https://viz.greynoise.io/*`, `https://www.abuseipdb.com/*`, `https://proxycheck.io/*`: read target-matched risk scores, proxy / VPN / Tor / hosting indicators, abuse or scanning observations and available network ownership fields from these risk and threat pages. Each host is a separate fixed provider.
+- `https://iphub.info/*`, `https://www.ipqualityscore.com/*`, `https://scamalytics.com/*`, `https://viz.greynoise.io/*`, `https://www.abuseipdb.com/*`, `https://proxycheck.io/*`, `https://app.crowdsec.net/*`: read target-matched risk scores, proxy / VPN / Tor / hosting indicators, abuse or scanning observations, CrowdSec community reputation and attack behaviors, and available network ownership fields from these risk and threat pages. Each host is a separate fixed provider. On the CrowdSec result page the parser also reads the HTTP status of the page's own lookup request to tell an unreported address, an exhausted quota and a page still loading apart.
+- `https://my.ippure.com/*`: when Egress checks the browser's own exit, request IPPure's self-lookup endpoint `/v1/info` with `credentials: 'omit'` and read its risk score, residential / datacenter and native / broadcast fields. The endpoint takes no target IP and describes only the exit that made the request; fields are returned only when that exit matches the target, and the endpoint is not requested when checking someone else's IP.
 - `https://blackbox.ipinfo.app/*`, `https://api.ipquery.io/*`, `https://api.ipapi.is/*`, `https://www.iplocate.io/*`, `https://json.geoiplookup.io/*`, `http://ip-api.com/*`: request each provider's public target-IP JSON and extract available type, location, ASN and risk fields with `credentials: 'omit'`. The free ip-api.com endpoint uses unencrypted HTTP; the other fixed lookup endpoints use HTTPS. This package retains the existing protocols, so disclose the HTTP path when submitting.
 
 Host permissions cover all paths on each specified scheme and host, while actual destinations are fixed in the packaged `page-providers.js` and used only for the IP query. The bridge matches only the hosted Egress project path and local pages on `localhost:4187` / `127.0.0.1:4187`. The background worker also checks the sender and sends reports only to the initiating tab.

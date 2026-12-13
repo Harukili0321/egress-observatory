@@ -22,7 +22,7 @@ async function json(url, ctx, options) {
   return result;
 }
 
-const EXTRA_KEYS = ['noise', 'riot', 'classification', 'name', 'reputation', 'behaviors', 'block', 'probability', 'riskLabel', 'vtMalicious', 'vtSuspicious', 'vtReputation',
+const EXTRA_KEYS = ['noise', 'riot', 'classification', 'reputation', 'behaviors', 'block', 'probability', 'riskLabel', 'vtMalicious', 'vtSuspicious', 'vtReputation',
   'asnType', 'resProxy', 'satellite', 'anycast', 'privacyService', 'activeVpn', 'activeTor', 'abuseVelocity', 'connectionType', 'reports', 'lastReported'];
 
 function workerRecord(data, ip) {
@@ -46,6 +46,8 @@ function workerRecord(data, ip) {
   }
   if (data.devices) out.devices = { address: num(data.devices.address), subnet: num(data.devices.subnet) };
   if (data.lastSeen) out.lastSeen = text(data.lastSeen);
+  // GreyNoise sends the scanner or RIOT service as `name`; keep it as `actor` so it never replaces the source's own name.
+  if (typeof data.name === 'string') out.actor = text(data.name);
   for (const key of EXTRA_KEYS) {
     const value = data[key];
     if (typeof value === 'string') out[key] = text(value);
@@ -423,6 +425,12 @@ export const SOURCES = [
       };
     },
   },
+  {
+    // my.ippure.com/v1/info has no CORS headers and no target parameter: the helper reads it for this browser's own exit (see page-providers.js).
+    // Side evidence like Net.Coffee: its database names no upstream, so its card is shown and never scored (see page-extract.js).
+    id: 'ippure', name: 'IPPure（旁证）', group: 'intel', selfOnly: true, site: () => 'https://ippure.com/',
+    async run() { const error = new Error('仅由浏览器插件读取（v1.3.7 起）'); error.skip = true; throw error; },
+  },
 
   // ---------- registration & routing ----------
   {
@@ -492,8 +500,14 @@ export const SOURCES = [
       const validation = (data.validation || []).map(item => text(item?.source || item?.name)).filter(Boolean);
       // Whitelisted / false-positive indicators are reported but never counted against the IP.
       const benign = (data.false_positive || []).length > 0 || validation.some(name => /whitelist|alexa|majestic|akamai|false/i.test(name));
+      // OTX lists pulses newest update first. A pulse's last update is no older than the entries in it, so the score can
+      // only read reports as stale when even the latest update is old; without dates the age stays unknown.
+      // Only the day is kept: OTX writes microseconds, which not every browser's Date.parse reads.
+      const updated = pulses.map(pulse => /^\d{4}-\d{2}-\d{2}/.exec(text(pulse?.modified) || text(pulse?.created) || '')?.[0])
+        .filter(day => day && Number.isFinite(Date.parse(day)));
       return {
         pulses: num(data.pulse_info?.count) || 0, pulseNames: pulses.map(pulse => text(pulse?.name)).filter(Boolean).slice(0, 4), validation, benign,
+        lastPulse: updated.length ? updated.reduce((a, b) => (b > a ? b : a)) : null,
         flags: flags({ tor: validation.some(name => /tor/i.test(name)) || null }), geoVote: false,
       };
     },
@@ -533,6 +547,25 @@ export const SOURCES = [
       return {
         appears: num(record.appears) || 0, frequency: num(record.frequency) || 0, confidence: num(record.confidence), lastseen: text(record.lastseen),
         flags: flags({ tor: record.torexit ? true : null, abuser: num(record.appears) > 0 ? true : null }), geoVote: false,
+      };
+    },
+  },
+  {
+    // Keyless with CORS: NetAPI's own honeypot sensors. They only see IPv4, so an IPv6 target is skipped, not read as clean.
+    id: 'netapi', name: 'NetAPI Nightwatch', group: 'threat', site: () => 'https://netapi.com/compromised-ips/',
+    async run(ip, ctx) {
+      if (parseIP(ip)?.v !== 4) { const error = new Error('仅收录 IPv4'); error.skip = true; throw error; }
+      const { data } = await json(`https://netapi.com/api-json/?method=compromised-check&value=${encodeURIComponent(ip)}`, ctx);
+      if (data?.error) fail(text(data.error.message) || '拒绝查询');
+      if (!data?.value) fail('未返回目标 IP');
+      checkIP(data.value, ip);
+      if (typeof data.listed_now !== 'boolean' || typeof data.listed_ever !== 'boolean') fail('未返回收录状态');
+      // listed_now: attacked a sensor in the last 48 hours; listed_ever: in the last 30 days. Not listed only means unseen.
+      // The score reads it as one more attack list next to FireHOL and blocklist.de, so it casts no abuse vote of its own.
+      return {
+        listedNow: data.listed_now, listed30d: data.listed_ever, firstSeen: text(data.first_seen), lastAttack: text(data.last_seen),
+        attack: text(data.block_reason)?.replace(/^NetAPI network sensors:\s*/i, '') || null,
+        flags: flags(), geoVote: false,
       };
     },
   },
@@ -622,7 +655,10 @@ export const copyAge = time => { const minutes = Math.max(1, Math.round((Date.no
 
 function fromCopy(row, reason) {
   const note = `本浏览器 ${copyAge(row.time)}前的结果${reason ? `；本次请求：${reason}` : '（该来源额度紧张，6 小时内不重复请求）'}`;
-  return { status: 'ok', data: { ...row.value, sourceNote: [row.value.sourceNote, note].filter(Boolean).join(' · ') }, ms: null, cachedAt: row.time };
+  // Copies saved before `actor` existed keep GreyNoise's scanner or RIOT service as `name`.
+  const { name, ...value } = row.value;
+  if (typeof name === 'string' && value.actor == null) value.actor = name;
+  return { status: 'ok', data: { ...value, sourceNote: [value.sourceNote, note].filter(Boolean).join(' · ') }, ms: null, cachedAt: row.time };
 }
 
 export async function runSource(source, ip, ctx) {

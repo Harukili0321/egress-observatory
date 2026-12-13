@@ -29,22 +29,24 @@
   <main id="main" class="wrap">
     <article class="card policy-copy" aria-labelledby="policy-title">
       <h1 id="policy-title">Egress 扩展隐私政策</h1>
-      <p class="muted small">更新日期：2026-11-05 · <a href="#english" lang="en">English policy below</a></p>
+      <p class="muted small">更新日期：2026-12-13 · <a href="#english" lang="en">English policy below</a></p>
       <p>本政策适用于“Egress 自动网页查询”浏览器扩展。扩展的唯一用途是为 Egress 页面补充用户所查询公网 IP 的公开情报。Egress 页面发起查询时，扩展访问固定来源，读取目标结果并逐源回传。</p>
 
       <h2>读取的站点与字段</h2>
-      <p>扩展的 <code>host_permissions</code> 仅包含下列 18 个来源。每个权限匹配对应协议、域名下的所有路径；实际查询入口由扩展内置的来源清单固定。</p>
+      <p>扩展的 <code>host_permissions</code> 仅包含下列 20 个来源。每个权限匹配对应协议、域名下的所有路径；实际查询入口由扩展内置的来源清单固定。</p>
       <ul id="sites" class="policy-sites">
         <li>汇总：<code>https://ipsuper.com/*</code>。</li>
         <li>网络归属与位置网页：<code>https://ipinfo.io/*</code>、<code>https://www.ip2location.io/*</code>、<code>https://ipregistry.co/*</code>、<code>https://ipdata.co/*</code>、<code>https://db-ip.com/*</code>。</li>
-        <li>风险与威胁网页：<code>https://iphub.info/*</code>、<code>https://www.ipqualityscore.com/*</code>、<code>https://scamalytics.com/*</code>、<code>https://viz.greynoise.io/*</code>、<code>https://www.abuseipdb.com/*</code>、<code>https://proxycheck.io/*</code>。</li>
+        <li>风险与威胁网页：<code>https://iphub.info/*</code>、<code>https://www.ipqualityscore.com/*</code>、<code>https://scamalytics.com/*</code>、<code>https://viz.greynoise.io/*</code>、<code>https://www.abuseipdb.com/*</code>、<code>https://proxycheck.io/*</code>、<code>https://app.crowdsec.net/*</code>。</li>
         <li>公开 JSON 接口：<code>https://blackbox.ipinfo.app/*</code>、<code>https://api.ipquery.io/*</code>、<code>https://api.ipapi.is/*</code>、<code>https://www.iplocate.io/*</code>、<code>https://json.geoiplookup.io/*</code>、<code>http://ip-api.com/*</code>。</li>
+        <li>本机出口信息：<code>https://my.ippure.com/*</code>，只在 Egress 检测本机出口时请求，不发送目标 IP。</li>
       </ul>
-      <p>读取的字段依来源可用性而定：目标 IP、国家、地区、城市、时区、经纬度、ASN、运营商或组织、公司名称与类型、网络与使用类型，以及 VPN、代理、Tor、机房、移动网络、中继、住宅代理、爬虫、滥用与 Bogon 标记；还包括风险分、信任分、风险标签、代理提供商、扫描分类、扫描活动名称和最近观察时间。IPSuper 读取逐库表头、使用类型与公司类型、具名风险百分比和风险标记矩阵。扩展同时记录来源、查询时间、耗时、缓存状态和失败或手动验证状态。</p>
-      <p>解析器会在来源页面内检查已渲染文字、表格或 JSON，并核对目标 IP；它只回传上述字段与状态，不回传整页、截图或浏览器的完整浏览历史。</p>
+      <p>读取的字段依来源可用性而定：目标 IP、国家、地区、城市、时区、经纬度、ASN、运营商或组织、公司名称与类型、网络与使用类型，以及 VPN、代理、Tor、机房、移动网络、中继、住宅代理、爬虫、滥用与 Bogon 标记；还包括风险分、信任分、风险标签、代理提供商、扫描分类、扫描活动名称、最近观察时间，CrowdSec 的社区信誉、观测到的攻击行为与分类标题，以及 IPPure 的原生 / 广播判定。IPSuper 读取逐库表头、使用类型与公司类型、具名风险百分比和风险标记矩阵。扩展同时记录来源、查询时间、耗时、缓存状态和失败或手动验证状态。</p>
+      <p>解析器会在来源页面内检查已渲染文字、表格或 JSON，必要时读取该页自身查询请求的 HTTP 状态（CrowdSec 用它区分未上报、额度用尽和仍在加载），并核对目标 IP；它只回传上述字段与状态，不回传整页、截图或浏览器的完整浏览历史。</p>
 
       <h2>数据发送到哪里</h2>
       <p>目标 IP 会发送到上述查询服务；这些服务也会像普通访问一样看到连接的出口 IP，并按各自政策处理请求。ip-api.com 免费接口使用明文 HTTP，其余固定查询入口使用 HTTPS。扩展没有独立的数据收集服务器。</p>
+      <p>IPPure 的本机信息接口例外：它不接收目标 IP，只描述发起请求的出口，因此扩展只在 Egress 检测本机出口时请求它，IPPure 看到的是浏览器当前的出口地址。它返回的出口与目标一致才回传字段；不一致时只回传“浏览器当前出口与目标不同”的状态，不回传它看到的地址。扩展不读取它返回的 User-Agent。</p>
       <p>查询结果只通过扩展消息发给发起本轮查询的 Egress 标签页，再由该页的桥接脚本向同一页面来源发布。桥接脚本仅匹配 <code>https://blackslience-reaper.github.io/egress-observatory/*</code>、<code>http://127.0.0.1:4187/*</code> 和 <code>http://localhost:4187/*</code>；Firefox 的匹配模式不支持端口，Firefox 版匹配本机 <code>127.0.0.1</code> 与 <code>localhost</code> 的页面，后台只接受 4187 端口发来的查询。扩展不会向其他标签页广播报告。</p>
       <p>扩展不会读取或导出 Cookie、登录账号、密码、认证令牌或 API key，也不会把这些凭据复制给 Egress 或其他服务；它们由浏览器管理。来源结果页按浏览器正常规则使用自身会话，浏览器可能向 Cookie 所属站点发送 Cookie。扩展的公开 JSON 请求使用 <code>credentials: 'omit'</code>，不附带 Cookie 或其他浏览器会话凭据。</p>
 
@@ -68,7 +70,7 @@
 
     <article id="english" class="card policy-copy" lang="en" aria-labelledby="english-title">
       <h2 id="english-title">Extension privacy policy</h2>
-      <p class="muted small">Last updated: 2026-11-05</p>
+      <p class="muted small">Last updated: 2026-12-13</p>
       <p>This policy covers the “Egress 自动网页查询” (Egress Browser Helper) extension. Its single purpose is to supplement an Egress page with public intelligence about the public IP being queried. When an Egress page starts a query, the extension visits fixed providers, extracts the matching results, and returns them one provider at a time.</p>
 
       <h3>Sites and fields read</h3>
@@ -76,14 +78,16 @@
       <ul class="policy-sites">
         <li>Aggregation: <code>https://ipsuper.com/*</code>.</li>
         <li>Network and location pages: <code>https://ipinfo.io/*</code>, <code>https://www.ip2location.io/*</code>, <code>https://ipregistry.co/*</code>, <code>https://ipdata.co/*</code>, <code>https://db-ip.com/*</code>.</li>
-        <li>Risk and threat pages: <code>https://iphub.info/*</code>, <code>https://www.ipqualityscore.com/*</code>, <code>https://scamalytics.com/*</code>, <code>https://viz.greynoise.io/*</code>, <code>https://www.abuseipdb.com/*</code>, <code>https://proxycheck.io/*</code>.</li>
+        <li>Risk and threat pages: <code>https://iphub.info/*</code>, <code>https://www.ipqualityscore.com/*</code>, <code>https://scamalytics.com/*</code>, <code>https://viz.greynoise.io/*</code>, <code>https://www.abuseipdb.com/*</code>, <code>https://proxycheck.io/*</code>, <code>https://app.crowdsec.net/*</code>.</li>
         <li>Public JSON endpoints: <code>https://blackbox.ipinfo.app/*</code>, <code>https://api.ipquery.io/*</code>, <code>https://api.ipapi.is/*</code>, <code>https://www.iplocate.io/*</code>, <code>https://json.geoiplookup.io/*</code>, <code>http://ip-api.com/*</code>.</li>
+        <li>Own-exit information: <code>https://my.ippure.com/*</code>, requested only when Egress checks the browser's own exit; no target IP is sent.</li>
       </ul>
-      <p>Available fields include the target IP; country, region, city, time zone and coordinates; ASN, ISP, organization, company name and type, network and usage type; VPN, proxy, Tor, hosting, mobile, relay, residential proxy, crawler, abuse and bogon indicators; risk and trust scores, risk labels, proxy provider, scanner classification, actor name and last-seen time. IPSuper extraction covers named database headers, usage/company types, named risk percentages and the risk indicator matrix. Reports also contain provider names, timestamps, elapsed time, cache status, errors and manual-verification status.</p>
-      <p>The parser checks rendered text, tables or JSON inside provider pages and matches the target IP. Only the listed fields and status information are returned. Full pages, screenshots and general browsing history are not exported.</p>
+      <p>Available fields include the target IP; country, region, city, time zone and coordinates; ASN, ISP, organization, company name and type, network and usage type; VPN, proxy, Tor, hosting, mobile, relay, residential proxy, crawler, abuse and bogon indicators; risk and trust scores, risk labels, proxy provider, scanner classification, actor name and last-seen time, CrowdSec community reputation, observed attack behaviors and classification titles, and IPPure's native / broadcast verdict. IPSuper extraction covers named database headers, usage/company types, named risk percentages and the risk indicator matrix. Reports also contain provider names, timestamps, elapsed time, cache status, errors and manual-verification status.</p>
+      <p>The parser checks rendered text, tables or JSON inside provider pages, reads the HTTP status of the page's own lookup request where needed (CrowdSec uses it to tell an unreported address, an exhausted quota and a page still loading apart), and matches the target IP. Only the listed fields and status information are returned. Full pages, screenshots and general browsing history are not exported.</p>
 
       <h3>Data destinations and credentials</h3>
       <p>The target IP is sent to the listed lookup services. Providers also see the connection's public IP as with any normal visit and process requests under their own policies. The free ip-api.com endpoint uses unencrypted HTTP; the other fixed lookup destinations use HTTPS. The extension operates no separate collection server.</p>
+      <p>IPPure's self-lookup endpoint is the exception: it takes no target IP and describes only the exit that makes the request, so the extension requests it only when Egress checks the browser's own exit, and IPPure sees the browser's current exit address. Its fields are returned only when that exit matches the target; otherwise only the status “the browser's current exit differs from the target” is returned, never the address IPPure saw. The extension does not read the User-Agent it echoes.</p>
       <p>Results go only to the Egress tab that initiated that query through extension messages, then to that page's own origin through its bridge script. The bridge matches only <code>https://blackslience-reaper.github.io/egress-observatory/*</code>, <code>http://127.0.0.1:4187/*</code> and <code>http://localhost:4187/*</code>. Firefox match patterns do not support ports, so the Firefox version matches local <code>127.0.0.1</code> and <code>localhost</code> pages and its background accepts queries only from port 4187. Reports are not broadcast to other tabs.</p>
       <p>The extension does not read or export cookies, account credentials, passwords, authentication tokens or API keys, or copy them to Egress or another service. Credentials remain browser-managed. Provider pages use their normal browser session, which may send cookies back to their owning site. Public JSON requests use <code>credentials: 'omit'</code> and omit cookies and other browser session credentials.</p>
 
