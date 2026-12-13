@@ -30,7 +30,7 @@
 
 [官方接口说明](https://netapi.com/help/api/)公开 `https://netapi.com/api-json/?method=compromised-check&value={IP}`，无需 API key，由浏览器直接查询。数据来自 NetAPI 自己运营的蜜罐传感器，按 CC BY 4.0 发布，[列表页](https://netapi.com/compromised-ips/)每小时更新。
 
-2026-12-13 实际请求：带 `Origin` 头时返回 HTTP 200 与 CORS `*`；当前列表中的地址返回 `listed_now: true`、`first_seen`、`last_seen` 和 `block_reason`（如 `NetAPI network sensors: service exploit`）；只在 30 天列表中的地址返回 `listed_now: false`、`listed_ever: true`；`8.8.8.8` 两者都是 `false`；非 IP 输入返回 `error.code = invalid_value`。
+2026-12-13 实际请求：带 `Origin` 头时返回 HTTP 200 与 CORS `*`；当前列表中的地址返回 `listed_now: true`、`first_seen`、`last_seen` 和 `block_reason`（如 `NetAPI network sensors: service exploit`）；只在 30 天列表中的地址返回 `listed_now: false`、`listed_ever: true`；一个公共 DNS 解析器地址两者都是 `false`；非 IP 输入返回 `error.code = invalid_value`。
 
 - `listed_now`：48 小时内攻击过蜜罐；`listed_ever`：近 30 天内攻击过（接口说明文字为 “live list or the last 30 days”）。两者都为 `false` 只说明传感器没有看到，不当作干净证据。
 - 只收录 IPv4：IPv6 地址一律返回 `false`，页面对 IPv6 显示“仅收录 IPv4”，不发请求。
