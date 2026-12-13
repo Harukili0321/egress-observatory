@@ -37,7 +37,7 @@ Firefox 正式版只能长期安装签名过的扩展，请从 Firefox 附加组
 
 两种包的代码相同，`manifest.firefox.json` 以 JSON Merge Patch 改写 manifest：后台改用 `background.scripts`；本地页面匹配不带端口的 `127.0.0.1` / `localhost`，因为 Firefox 的匹配模式不认端口，后台仍只接受 4187 端口发来的消息；扩展页 CSP 去掉 Firefox 默认的 `upgrade-insecure-requests`，否则 ip-api.com 的 HTTP 接口会被升级为 HTTPS 并返回 403；另加 gecko ID、最低版本 140 和数据收集声明。维护者发布材料见仓库中的 [STORE.md](https://github.com/BlackSlience-Reaper/egress-observatory/blob/master/browser-helper/STORE.md)。
 
-v1.3.7 新增 IPPure：Egress 检测本机出口时读取 IPPure 的本机接口，取风险系数、住宅 / 机房与原生 / 广播判定；检测别人的 IP 时不请求，插件进度的总数也不计它。新增 `my.ippure.com` 的 host 权限。
+v1.3.7 新增 IPPure：Egress 检测本机出口时读取 IPPure 的本机接口，取风险系数、住宅 / 机房与原生 / 广播判定，页面只作旁证展示、不计分；检测别人的 IP 时不请求，插件进度的总数也不计它。新增 `my.ippure.com` 的 host 权限。
 
 v1.3.5 修复扩展重新加载或更新后，已打开的 Egress 页面报“Extension context invalidated”并卡在“查询中”：Chrome 不会给已打开的页面换上新脚本，旧脚本现在提示“插件已重新加载或更新，请刷新本页”，正在进行的查询随即结束，不再一直等待。
 

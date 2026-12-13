@@ -4,7 +4,7 @@ import { extractProviderPage } from './page-extract.js';
 import { PAGE_PROVIDERS } from './page-providers.js';
 
 export const PAGE_SOURCES = Object.keys(PAGE_PROVIDERS).filter(id=>id!=='ipsuper');
-const fields = new Set(['country','city','region','asn','org','companyName','tz','usageType','companyType','asnType','usageDetail','connectionType','risk','trustScore','riskLabel','block','geoVote','lat','lon','noise','classification','name','lastSeen','proxyProvider','broadcast','asnVote']);
+const fields = new Set(['country','city','region','asn','org','companyName','tz','usageType','companyType','asnType','usageDetail','connectionType','risk','trustScore','riskLabel','block','geoVote','lat','lon','noise','classification','name','lastSeen','proxyProvider','asnVote','aggregateUsageType','sideRiskScore','sideBroadcast']);
 const types = new Set(['residential','mobile','business','hosting','education','government']);
 
 export function readProviderReport(report, ip) {
@@ -19,11 +19,11 @@ export function readProviderReport(report, ip) {
     const data = {flags:{}};
     for (const [key,value] of Object.entries(row.data || {})) {
       if (!fields.has(key) || value == null) continue;
-      if (key === 'usageType' || key === 'companyType') { if (types.has(value)) data[key] = value; }
-      else if (key === 'risk' || key === 'trustScore') { if (typeof value === 'number' && value >= 0 && value <= 100) data[key] = value; }
+      if (['usageType','companyType','aggregateUsageType'].includes(key)) { if (types.has(value)) data[key] = value; }
+      else if (['risk','trustScore','sideRiskScore'].includes(key)) { if (typeof value === 'number' && value >= 0 && value <= 100) data[key] = value; }
       else if (key === 'asn') { if (Number.isInteger(value) && value > 0 && value <= 4294967295) data[key] = value; }
       else if (key === 'block') { if ([0,1,2].includes(value)) data[key] = value; }
-      else if (['geoVote','asnVote','noise','broadcast'].includes(key)) { if (typeof value === 'boolean') data[key] = value; }
+      else if (['geoVote','asnVote','noise','sideBroadcast'].includes(key)) { if (typeof value === 'boolean') data[key] = value; }
       else if (key === 'lat' || key === 'lon') { if (typeof value === 'number' && Math.abs(value) <= (key === 'lat' ? 90 : 180)) data[key] = value; }
       else if (typeof value === 'string' && value.length <= 240) data[key] = value;
     }

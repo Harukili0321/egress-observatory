@@ -231,14 +231,15 @@ export function extractProviderPage(provider, ip, raw = null, returnError = fals
     if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { data.lat = lat; data.lon = lon; }
     data.asn = Number(/^(?:AS)?(\d+)$/i.exec(String(raw.asn ?? '').trim())?.[1]) || null;
     data.org = clean(raw.asOrganization);
+    // Side evidence only: IPPure's own database names no upstream and publishes no method, so every field here is
+    // display-only. No flags, type, risk or broadcast field: nothing it returns can reach a vote, a deduction or a bonus.
     // IPPure rates IPv4 only (its FAQ): a number beside an IPv6 exit is not a score.
-    if (!seen.includes(':') && typeof raw.fraudScore === 'number' && raw.fraudScore >= 0 && raw.fraudScore <= 100) data.risk = raw.fraudScore;
+    if (!seen.includes(':') && typeof raw.fraudScore === 'number' && raw.fraudScore >= 0 && raw.fraudScore <= 100) data.sideRiskScore = raw.fraudScore;
     // Two-way only: the API documents it as 是否机房IP, and ippure.com also shows business networks as 机房.
-    if (typeof raw.isResidential === 'boolean') { data.flags.hosting = !raw.isResidential; data.usageType = raw.isResidential ? 'residential' : 'hosting'; }
-    if (typeof raw.isBroadcast === 'boolean') data.broadcast = raw.isBroadcast;
-    // Its location and ASN database is not published: shown, never counted beside the databases already voting.
+    if (typeof raw.isResidential === 'boolean') data.aggregateUsageType = raw.isResidential ? 'residential' : 'hosting';
+    if (typeof raw.isBroadcast === 'boolean') data.sideBroadcast = raw.isBroadcast;
     data.geoVote = false; data.asnVote = false;
-    if (data.risk == null && data.broadcast == null && typeof data.flags.hosting !== 'boolean') throw Error('目标 IP 已匹配，IPPure 未返回风险系数、住宅或广播字段');
+    if (data.sideRiskScore == null && data.sideBroadcast == null && !data.aggregateUsageType) throw Error('目标 IP 已匹配，IPPure 未返回风险系数、住宅或广播字段');
   } else {
     // Several official pages render the full lookup JSON in a code/pre element.
     for (const node of raw ? [{innerText:JSON.stringify(raw)}] : document.querySelectorAll('pre, code')) {

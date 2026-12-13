@@ -425,8 +425,9 @@ export const SOURCES = [
   },
   {
     // my.ippure.com/v1/info has no CORS headers and no target parameter: the helper reads it for this browser's own exit (see page-providers.js).
-    id: 'ippure', name: 'IPPure', group: 'intel', selfOnly: true, site: () => 'https://ippure.com/',
-    async run() { const error = new Error('仅由浏览器插件读取'); error.skip = true; throw error; },
+    // Side evidence like Net.Coffee: its database names no upstream, so its card is shown and never scored (see page-extract.js).
+    id: 'ippure', name: 'IPPure（旁证）', group: 'intel', selfOnly: true, site: () => 'https://ippure.com/',
+    async run() { const error = new Error('仅由浏览器插件读取（v1.3.7 起）'); error.skip = true; throw error; },
   },
 
   // ---------- registration & routing ----------

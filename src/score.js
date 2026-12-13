@@ -52,9 +52,6 @@ export const SOURCE_WEIGHTS = Object.freeze({
   ipregistry: { flags: 0.9, type: 0.9 },
   ipdata: { flags: 0.8, type: 0.8, risk: 0.8 },
   ptr: { flags: 0.5, type: 0.5 },
-  // IPPure reads only this browser's own exit and does not name its databases: its two-way residential / 机房 label,
-  // its 系数 and its native / broadcast verdict all count lightly.
-  ippure: { flags: 0.5, type: 0.5, risk: 0.5, native: 0.5 },
 });
 
 /** Geo databases that share an upstream count once in the location vote. */
@@ -92,31 +89,6 @@ const r1 = value => Math.round(value * 10) / 10;
 const r3 = value => Math.round(value * 1000) / 1000;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const pct = value => `${Math.round(value * 100)}%`;
-
-/** Piecewise-linear interpolation through [x, y] knots sorted by x. */
-function interp(knots, x) {
-  if (x <= knots[0][0]) return knots[0][1];
-  for (let i = 1; i < knots.length; i++) {
-    const [x1, y1] = knots[i];
-    if (x <= x1) { const [x0, y0] = knots[i - 1]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); }
-  }
-  return knots[knots.length - 1][1];
-}
-
-/**
- * Vendors' risk scores sit on different scales. A vendor listed here is mapped through the bands it publishes onto one
- * action scale: 0–25 allow, 25–50 challenge (CAPTCHA), 50–75 step-up (SMS, manual review), 75–100 deny.
- * Sources not listed here are read as they are.
- */
-export const RISK_SCALES = Object.freeze({
-  // IPPure 系数, bands from ippure.com: 0–15 极度纯净, 15–25 纯净, 25–40 中性, 40–50 轻度风险, 50–70 中度风险, 70–100 极度风险.
-  ippure: [[0, 0], [25, 25], [50, 50], [70, 75], [100, 100]],
-});
-/** A source's raw 0–100 risk score on the shared action scale. */
-export function calibrateRisk(id, raw) {
-  const value = clamp(raw, 0, 100);
-  return RISK_SCALES[id] ? Math.round(interp(RISK_SCALES[id], value)) : value;
-}
 
 /** A "?" on a score item: k is the share of its points that still counts, why says what makes it doubtful. */
 const unsureLabel = (certainty, what) => (certainty < UNSURE ? { k: Math.max(0, certainty) / UNSURE, why: `${what}确定度 ${pct(certainty)}` } : null);
@@ -317,31 +289,16 @@ export function score(evidence) {
   }
   const regRank = weightedRank(regVotes);
   const regCountry = regRank[0]?.value || null;
-  // A source's own native / broadcast verdict (IPPure isBroadcast) compares the registration country with the source's
-  // own location, so it counts only where that location is the consensus country. Missing verdicts stay unknown.
-  const verdicts = sources.filter(source => typeof source.broadcast === 'boolean');
-  const broadcastVotes = verdicts.filter(source => country && source.country === country)
-    .map(source => ({ value: source.broadcast, w: (SOURCE_WEIGHTS[source.id] || {}).native ?? 0.5, by: source.name }));
-  if (country) for (const source of verdicts) if (source.country !== country) note('info', `${source.name} 判定为${source.broadcast ? '广播' : '原生'}，但它的定位 ${source.country || '未知'} 与综合定位 ${country} 不同，未计入原生判断`);
-  const saysBroadcast = broadcastVotes.filter(vote => vote.value).reduce((sum, vote) => sum + vote.w, 0);
-  const saysNative = broadcastVotes.filter(vote => !vote.value).reduce((sum, vote) => sum + vote.w, 0);
-  const verdictText = [[true, '广播'], [false, '原生']].map(([value, label]) => {
-    const by = broadcastVotes.filter(vote => vote.value === value).map(vote => vote.by);
-    return by.length ? `；${by.join('、')} 判定为${label}` : '';
-  }).join('');
-  const nativeText = !country ? '' : (regCountry ? `注册地 ${regCountry}，定位 ${country}` : `定位 ${country}`) + verdictText;
   let native = null; let nativeShare = null; let nativeCertainty = 0;
-  if (country && (regCountry || broadcastVotes.length)) {
+  if (regCountry && country) {
     const total = regRank.reduce((sum, item) => sum + item.w, 0);
-    const regMatch = regRank.find(item => item.value === country)?.w || 0;
-    nativeShare = r1((regMatch + saysNative) / (total + saysNative + saysBroadcast) * 100) / 100;
-    nativeCertainty = Math.max(nativeShare, 1 - nativeShare) * Math.min(1, (regVotes.length + broadcastVotes.length) / 2);
-    // The leading registration country decides; a verdict adds its weight to the side it supports.
-    const otherTop = regRank.find(item => item.value !== country)?.w || 0;
-    native = broadcastVotes.length ? regMatch + saysNative >= otherTop + saysBroadcast : regCountry === country;
-    // Scaled by how much of the evidence disagrees with the location.
-    const shareText = nativeShare > 0 ? (broadcastVotes.length ? `；按权重 ${Math.round(nativeShare * 100)}% 支持原生` : `；${Math.round(nativeShare * 100)}% 的注册信息与定位一致`) : '';
-    if (!native) add('geo', 'broadcast', '广播 IP', 3 * (1 - nativeShare), nativeText + shareText, [unsureLabel(nativeCertainty, '原生性')]);
+    nativeShare = r1((regRank.find(item => item.value === country)?.w || 0) / total * 100) / 100;
+    nativeCertainty = Math.max(nativeShare, 1 - nativeShare) * Math.min(1, regVotes.length / 2);
+  }
+  if (regCountry && country) {
+    native = regCountry === country;
+    // Scaled by how much of the registration evidence disagrees with the location.
+    if (!native) add('geo', 'broadcast', '广播 IP', 3 * (1 - nativeShare), `注册地 ${regCountry}，定位 ${country}${nativeShare > 0 ? `；${Math.round(nativeShare * 100)}% 的注册信息与定位一致` : ''}`, [unsureLabel(nativeCertainty, '原生性')]);
     if (regRank.length > 1) note('info', `注册信息不一致：${regRank.map(item => `${item.value}（${item.by.join('、')}）`).join(' / ')}`);
   }
 
@@ -493,14 +450,11 @@ export function score(evidence) {
   if (asnInfo.rpki === 'invalid') add('neighbours', 'rpki', 'RPKI 校验无效', 3, '该前缀的路由宣告与 ROA 不符，可能是配置错误或劫持');
 
   // ---------- abuse ----------
-  // A vendor listed in RISK_SCALES is first put on the shared action scale; the raw value stays for display.
   const riskEntries = [];
   for (const source of sources) {
     if (typeof source.risk !== 'number') continue;
-    const raw = clamp(source.risk, 0, 100);
-    riskEntries.push({ by: source.name, raw, v: calibrateRisk(source.id, raw), w: (SOURCE_WEIGHTS[source.id] || {}).risk ?? 0.5 });
+    riskEntries.push({ by: source.name, v: clamp(source.risk, 0, 100), w: (SOURCE_WEIGHTS[source.id] || {}).risk ?? 0.5 });
   }
-  const riskText = entry => `${entry.by} ${entry.raw}${entry.v !== entry.raw ? `（折算 ${entry.v}）` : ''}`;
   const riskW = riskEntries.reduce((sum, entry) => sum + entry.w, 0);
   // One major vendor's high score matters even if others say 0: blend the weighted mean with the (weight-capped) maximum.
   // The more vendors answer, the less a lone outlier counts: the maximum's share is 0.4 up to 3 vendors, 0.4·√(3/n) beyond.
@@ -514,7 +468,7 @@ export function score(evidence) {
   const riskK = 1 - 0.4 * riskOverlap;
   if (risk) {
     add('abuse', 'risk', '欺诈 / 风险分', 0.3 * risk * riskK,
-      riskEntries.map(riskText).join(' · ') + (riskK < 0.995 ? `；与代理 / 机房标记重叠，按 ${pct(riskK)} 计` : ''), [asnDoubt]);
+      riskEntries.map(entry => `${entry.by} ${entry.v}`).join(' · ') + (riskK < 0.995 ? `；与代理 / 机房标记重叠，按 ${pct(riskK)} 计` : ''), [asnDoubt]);
   }
   const abuser = tally([...flagVotes(sources, 'abuser'), ...(extraVotes.abuser || [])]);
   if (abuser.E > 0) add('abuse', 'abuser', '滥用 / 入侵记录', 10 * abuser.E, voteText(abuser), [labelDoubt(abuser)]);
@@ -658,7 +612,7 @@ export function score(evidence) {
         `类型确定度 ${Math.round(homeCertainty * 100)}%，${asnText}，没有匿名或滥用记录；网站很少整段封禁这类地址`, false, [typeDoubt]);
     }
   }
-  if (native && nativeCertainty >= 0.7) plus('native', '原生 IP', 0.5, broadcastVotes.length ? nativeText : '注册地与定位一致');
+  if (native && nativeCertainty >= 0.7) plus('native', '原生 IP', 0.5, '注册地与定位一致');
   if (asnInfo.rpki === 'valid') plus('rpki', 'RPKI 有效', 0.5, '路由宣告有 ROA 背书，不像被劫持的地址');
   const greynoise = sources.find(source => source.id === 'greynoise');
   if (greynoise?.riot) plus('riot', '已知良性服务', 1, `GreyNoise RIOT：${greynoise.name || '常见商业服务'}`);
@@ -681,7 +635,7 @@ export function score(evidence) {
   const threatLists = lists.filter(item => item.kind === 'attack' || item.kind === 'spam');
   const checks = {
     type: { value: ipType, label: ipType ? TYPE_LABEL[ipType] || ipType : null, from: typeFrom, hosting, votes: nonHostingRank, mix: typeMix, certainty: r1(typeCertainty * 100) / 100, level: ipType === 'hosting' ? 'warn' : ipType === 'business' ? 'info' : ipType ? 'good' : 'none' },
-    native: { native, regCountry, regVotes: regRank, broadcastVotes, nativeShare, certainty: r1(nativeCertainty * 100) / 100, level: native === null ? 'none' : native ? 'good' : 'warn' },
+    native: { native, regCountry, regVotes: regRank, nativeShare, certainty: r1(nativeCertainty * 100) / 100, level: native === null ? 'none' : native ? 'good' : 'warn' },
     lease,
     geo: { country, city, support: countrySupport, countries, families: familySeen.size, count: geoCount, level: !country ? 'none' : countries.length > 1 ? 'warn' : 'good' },
     anon: { vpn: anonFlags.vpn, proxy: anonFlags.proxy, relay: anonFlags.relay, crawler: anonFlags.crawler, E: anonAny, level: anonFlags.vpn.of + anonFlags.proxy.of === 0 ? 'none' : anonAny >= 0.5 ? 'bad' : anonAny > 0 ? 'warn' : 'good' },
@@ -739,7 +693,7 @@ export function score(evidence) {
     anon: pts => hit('VPN / 代理标记', pts * anonTop.t.E, anonTop.t.yes ? voteText(anonTop.t) : '', [anonTop.doubt]),
     hosting: pts => hit('机房 IP', pts * hostE, `IP 类型中机房占 ${Math.round(hostE * 100)}%`, [typeDoubt, labelDoubt(hosting)]),
     business: pts => hit('商业线路', pts * businessE, `IP 类型中商业宽带占 ${Math.round(businessE * 100)}%`, [typeDoubt]),
-    broadcast: pts => hit('广播 IP', pts * broadcastE, nativeText, [nativeDoubt]),
+    broadcast: pts => hit('广播 IP', pts * broadcastE, `注册地 ${regCountry}，定位 ${country}`, [nativeDoubt]),
     geoSplit: pts => hit('定位不一致', pts * geoSplitE, countries.map(item => `${item.value} ${Math.round(item.share * 100)}%`).join(' · ')),
     lease: pts => hit('租赁地址段', pts * leaseE, lease?.reasons?.[0] || '', [leaseDoubt]),
     shared: pts => hit('多设备共用出口', pts * sharedE, devices ? `Proxycheck 估计近期约 ${devices.address} 台设备` : ''),
