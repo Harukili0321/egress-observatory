@@ -120,6 +120,9 @@ E = H ÷ (H + N)                                     扣分 = 该项满分 × E
 | Shodan / StopForumSpam（观测，只计命中） | 0.5 / 0.8 | — | — | — |
 | X4BNet 机房 / VPN 段 | 命中 0.7，未命中 0.2–0.25 | | | |
 | DroneBL 代理类条目 | 0.9 | | | |
+| Net.Coffee 等国内自建库（旁证） | 0 | 0 | 0 | 0 |
+
+**国内自建库只作旁证**：国内站点的自建库没有说明上游，也没有公开方法。目前是 Net.Coffee；插件读取的 IPPure 接入后同样处理。它们的结果只在来源卡里展示，权重为 0：不参与标签、类型、风险分、原生 / 广播、定位和 ASN 的投票，不计入置信度的来源数，评分也不等它们返回。IPSuper、IPOK 转来的是具名国外库的逐库字段，仍按原库计权，同库只计一次。
 
 定位按底层数据库去重：IP.SB、ipleak、GeoJS、GeoLite2 同属 MaxMind；DB-IP、FreeIPAPI 与 Net Atlas 的 baseline 路径同属 DB-IP。国家、城市、时区分别在已有字段中取同库权重最高的一票；主 ip-api 成功时跳过 TechnikNews，不增加重复票。
 

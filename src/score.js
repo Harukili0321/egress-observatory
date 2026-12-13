@@ -54,6 +54,13 @@ export const SOURCE_WEIGHTS = Object.freeze({
   ptr: { flags: 0.5, type: 0.5 },
 });
 
+/**
+ * Domestic self-built databases are side evidence only: they name no upstream and publish no method. Their cards show
+ * what they say, but they take no part in any vote, risk score, native verdict, location or ASN choice, do not count
+ * towards the confidence, and the score does not wait for them.
+ */
+export const SIDE_EVIDENCE = new Set(['netcoffee', 'ippure']);
+
 /** Geo databases that share an upstream count once in the location vote. */
 export const GEO_FAMILY = Object.freeze({
   abuseipdb: 'ipinfo',
@@ -164,7 +171,7 @@ function voteText(t, verb = '来源命中') {
 
 function okSources(evidence) {
   return Object.entries(evidence.sources || {})
-    .filter(([, source]) => source && source.status === 'ok' && source.data)
+    .filter(([id, source]) => !SIDE_EVIDENCE.has(id) && source && source.status === 'ok' && source.data)
     .map(([id, source]) => ({ id, name: source.name || id, ...source.data }));
 }
 
@@ -629,7 +636,8 @@ export function score(evidence) {
   let total = Math.round(clamp(BASE + ipBonus + liveBonus - ipPenalty - penaltyOf('live'), 0, 100));
   if (torHard) { ipScore = Math.min(ipScore, 25); total = Math.min(total, 25); }
   const scoredSources = sources.length;
-  const pending = Object.values(evidence.sources || {}).filter(source => source?.status === 'pending').length;
+  const sideSources = Object.entries(evidence.sources || {}).filter(([id, source]) => SIDE_EVIDENCE.has(id) && source?.status === 'ok' && source.data).length;
+  const pending = Object.entries(evidence.sources || {}).filter(([id, source]) => !SIDE_EVIDENCE.has(id) && source?.status === 'pending').length;
 
   // ---------- tiles ----------
   const threatLists = lists.filter(item => item.kind === 'attack' || item.kind === 'spam');
@@ -836,7 +844,7 @@ export function score(evidence) {
     liveDelta: evidence.self ? Math.round(liveBonus - penaltyOf('live')) : null, grade, verdict,
     categories, checks, live, uses, notes, asnTrust: asnTrust && { ...asnTrust, label: asnInfo.label || null, applied: Boolean(asnDoubt) },
     summary: { country, city, asn, org: orgRank[0]?.value || null, hostname, type: ipType, regCountry, native, ipTimezone, ipOffset, countryLangs, rdapName: rdap?.netname || null },
-    confidence: { level: confidence, sources: scoredSources, pending, anonSources: anonOf },
+    confidence: { level: confidence, sources: scoredSources, side: sideSources, pending, anonSources: anonOf },
   };
 }
 
