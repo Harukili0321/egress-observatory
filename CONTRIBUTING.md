@@ -1,12 +1,12 @@
 # 参与开发
 
-任务统一放在 [Issues](https://github.com/BlackSlience-Reaper/egress-observatory/issues)，通过 PR 完成。`master` 受保护，任何人（包括仓库管理员）都不能直接推送。
+任务统一放在 [Issues](https://github.com/Harukili0321/egress-observatory/issues)，通过 PR 完成。`master` 受保护，任何人（包括仓库管理员）都不能直接推送。
 
-网站使用手动部署：维护者在 [Deploy Pages](https://github.com/BlackSlience-Reaper/egress-observatory/actions/workflows/deploy-page.yml) 点击 **Run workflow**，选择 `master` 后发布该次选定的 commit。合并和 push 不触发部署；agent 只有在用户主动要求发布时才运行此入口。
+网站使用手动部署：维护者在 [Deploy Pages](https://github.com/Harukili0321/egress-observatory/actions/workflows/deploy-page.yml) 点击 **Run workflow**，选择 `master` 后发布该次选定的 commit。合并和 push 不触发部署；agent 只有在用户主动要求发布时才运行此入口。
 
 ## 工作流
 
-1. **建 issue**：在 [新建页面](https://github.com/BlackSlience-Reaper/egress-observatory/issues/new/choose) 选一个模板，自己要做的工作选“开发任务”。
+1. **建 issue**：在 [新建页面](https://github.com/Harukili0321/egress-observatory/issues/new/choose) 选一个模板，自己要做的工作选“开发任务”。
 2. **开分支**：从最新的 `master` 拉出，分支名用 `Harukili/<issue 编号>-<简短描述>`；用户直接布置且没有 Issue 时可省略编号。
 3. **提 PR**：按模板填写，正文写 `Closes #编号`，合并时 issue 会自动关闭。
 4. **合并**：记录实际入口的操作和结果、解决 PR 讨论后 squash 合并，远程分支会自动删除。测试结果不作为合并门槛。
@@ -70,7 +70,7 @@ winget install Python.Python.3.12
 
 ```powershell
 gh auth login
-gh repo clone BlackSlience-Reaper/egress-observatory
+gh repo clone Harukili0321/egress-observatory
 cd egress-observatory
 git config user.name "你的名字"
 git config user.email "<ID>+<用户名>@users.noreply.github.com"
@@ -183,14 +183,14 @@ python -m playwright install chromium
 3. 脚本会同步 `README.md`、`browser-helper/README.md`、`index.html` 的版本引用和 README 的商店列表。离线包在 `downloads/`，各浏览器上传包在忽略提交的 `dist/`：`-chrome.zip` 用于 Chrome、Edge 与 Opera，`-firefox.zip` 由 `browser-helper/manifest.firefox.json` 改写 manifest 后用于 Firefox；保留已有版本的离线 ZIP。
 4. 网站用到新版插件才有的功能时，在 `src/render.js` 的 `HELPER_FEATURES` 记下该功能的首个版本，旧版本照常使用；只有所有访客都必须升级时，才手动提高 `MIN_HELPER_VERSION`。改了 `render.js` 记得更新 `index.html` import map 里它的 `?v=`。商店文案与发布步骤见 [browser-helper/STORE.md](browser-helper/STORE.md)。
 
-合并后可从 [Prepare Helper Release](https://github.com/BlackSlience-Reaper/egress-observatory/actions/workflows/helper-release.yml) 的 Run workflow 或 `gh workflow run helper-release.yml --ref master` 生成绑定 commit 的 GitHub draft Release，自定义附件仅包含离线包、Chrome/Firefox 商店包三个 ZIP。正式发布和商店上架分别执行；已存在的版本不会被工作流覆盖。
+合并后可从 [Prepare Helper Release](https://github.com/Harukili0321/egress-observatory/actions/workflows/helper-release.yml) 的 Run workflow 或 `gh workflow run helper-release.yml --ref master` 生成绑定 commit 的 GitHub draft Release，自定义附件仅包含离线包、Chrome/Firefox 商店包三个 ZIP。正式发布和商店上架分别执行；已存在的版本不会被工作流覆盖。
 
 ## 隐私与密钥
 
 - **不要提交真实 IP**。代码、测试、文档和截图里统一使用文档保留地址：`192.0.2.0/24`、`198.51.100.0/24`、`203.0.113.0/24`、`2001:db8::/32`。
 - **密钥只放在后端运行环境**。`config.js` 只放公开值。
 - **公开讨论不写线上细节**。Issue、PR 和提交信息里不要写线上版本、部署状态或内部实现。
-- **安全问题不要发公开 issue**。请通过[私密漏洞报告](https://github.com/BlackSlience-Reaper/egress-observatory/security/advisories/new)提交。
+- **安全问题不要发公开 issue**。请通过[私密漏洞报告](https://github.com/Harukili0321/egress-observatory/security/advisories/new)提交。
 
 ## Labels
 

@@ -1,8 +1,8 @@
 # 商店发布材料 / Store listing materials
 
-适用于 Chrome 网上应用店、Microsoft Edge 加载项、Firefox 附加组件（AMO）与可选的 Opera 加载项；Safari 取决于 [#29](https://github.com/BlackSlience-Reaper/egress-observatory/issues/29) 的评估结论。商店尚未发布，`src/helper-stores.js` 中的 URL 均为 `null`。开发者账号注册、付款、身份核验和提交由维护者本人完成。
+适用于 Chrome 网上应用店、Microsoft Edge 加载项、Firefox 附加组件（AMO）与可选的 Opera 加载项；Safari 取决于 [#29](https://github.com/Harukili0321/egress-observatory/issues/29) 的评估结论。商店尚未发布，`src/helper-stores.js` 中的 URL 均为 `null`。开发者账号注册、付款、身份核验和提交由维护者本人完成。
 
-For the Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons (AMO) and, optionally, Opera add-ons; Safari depends on the outcome of [#29](https://github.com/BlackSlience-Reaper/egress-observatory/issues/29). Store listings are pending; all URLs in `src/helper-stores.js` are `null`. The maintainer handles account registration, payment, identity verification and submission personally.
+For the Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons (AMO) and, optionally, Opera add-ons; Safari depends on the outcome of [#29](https://github.com/Harukili0321/egress-observatory/issues/29). Store listings are pending; all URLs in `src/helper-stores.js` are `null`. The maintainer handles account registration, payment, identity verification and submission personally.
 
 | 商店 / Store | 上传包 / Upload | 覆盖 / Covers |
 |---|---|---|
@@ -27,7 +27,7 @@ Egress 自动网页查询为 Egress IP 质量检测页面补充公开情报。�
 
 目标 IP 会发送到指定查询来源，提取结果只返回发起查询的 Egress 标签页。IPPure 的本机信息接口不接收目标 IP，只在检测本机出口时请求，它和访问任何网站一样能看到浏览器当前的出口地址；返回的出口与目标不一致时不回传其字段。扩展不读取或导出 Cookie、账号凭据或 API key；来源页仍由浏览器按正常规则使用自身会话。公开 JSON 请求不带浏览器会话凭据。成功结果按来源和 IP 在内存中最多保留 128 项，在原始成功时间后 10 分钟内可复用；扩展后台停止后缓存消失。扩展没有统计、遥测、广告追踪或数据销售。
 
-安装后打开 https://blackslience-reaper.github.io/egress-observatory/ ，刷新页面并点击“查询”或“重新检测”。该页面也提供离线 ZIP 与安装步骤。Chrome、Edge 与 Opera 使用同一个安装包；Firefox 140 及以上桌面版使用由同一份代码生成的 Firefox 包。
+安装后打开 https://harukili0321.github.io/egress-observatory/ ，刷新页面并点击“查询”或“重新检测”。该页面也提供离线 ZIP 与安装步骤。Chrome、Edge 与 Opera 使用同一个安装包；Firefox 140 及以上桌面版使用由同一份代码生成的 Firefox 包。
 
 **单一用途声明**：在 Egress 页面发起的公网 IP 查询中，从固定情报来源读取并返回目标 IP 的公开网络归属、类型与风险字段，以补全该页的 IP 检测结果。
 
@@ -60,9 +60,9 @@ Egress 自动网页查询为 Egress IP 质量检测页面补充公开情报。�
 
 扩展没有独立的数据收集服务器或统计。Egress 网站自身的接口、连接检测与共享人数估计另按隐私政策和项目 README 说明处理，不能把扩展的无统计声明扩展到整个网站。
 
-**隐私政策 URL**：https://blackslience-reaper.github.io/egress-observatory/privacy.html
+**隐私政策 URL**：https://harukili0321.github.io/egress-observatory/privacy.html
 
-**支持与联系**：https://github.com/BlackSlience-Reaper/egress-observatory/issues
+**支持与联系**：https://github.com/Harukili0321/egress-observatory/issues
 
 ## English listing
 
@@ -80,7 +80,7 @@ The extension uses the current browser session for provider pages. An already-op
 
 The target IP is sent to the specified lookup providers. Extracted results return only to the Egress tab that started the query. IPPure's self-lookup endpoint receives no target IP and is requested only when Egress checks the browser's own exit; like any website, it sees the browser's current exit address. Its fields are returned only when that exit matches the target. The extension does not read or export cookies, account credentials or API keys. Provider pages retain their normal browser-managed sessions; public JSON requests omit browser session credentials. Successful results are cached by provider and IP in memory, up to 128 entries, and reused for 10 minutes from their original success timestamp. Cache data disappears when the extension's background stops. The extension has no analytics, telemetry, ad tracking or data sales.
 
-After installation, open https://blackslience-reaper.github.io/egress-observatory/ , refresh the page and start a query or rerun detection. The page also provides an offline ZIP and installation steps. Chrome, Edge and Opera use the same package; Firefox 140 and later on desktop use a Firefox package generated from the same code.
+After installation, open https://harukili0321.github.io/egress-observatory/ , refresh the page and start a query or rerun detection. The page also provides an offline ZIP and installation steps. Chrome, Edge and Opera use the same package; Firefox 140 and later on desktop use a Firefox package generated from the same code.
 
 **Single-purpose statement**: Supplement a public-IP query initiated by an Egress page by reading the target IP's public network ownership, type and risk fields from fixed intelligence providers and returning them to that page.
 
@@ -113,9 +113,9 @@ Disclose data handled locally as well as transmitted data. Do not claim that the
 
 The extension has no separate collection server or analytics. The Egress website's own APIs, connection checks and shared-usage estimate are covered separately in the privacy policy and project README. The extension's no-analytics statement does not describe the entire website.
 
-**Privacy policy URL**: https://blackslience-reaper.github.io/egress-observatory/privacy.html
+**Privacy policy URL**: https://harukili0321.github.io/egress-observatory/privacy.html
 
-**Support and contact**: https://github.com/BlackSlience-Reaper/egress-observatory/issues
+**Support and contact**: https://github.com/Harukili0321/egress-observatory/issues
 
 ## Firefox 附加组件（AMO）/ Firefox Add-ons
 
@@ -143,9 +143,9 @@ Since November 3, 2025, new AMO submissions must declare data collection in the 
 
 ### 审核备注 / Notes to reviewers
 
-> No build step. The files are the unminified sources in `browser-helper/` of https://github.com/BlackSlience-Reaper/egress-observatory at the release commit; `manifest.json` is produced by `browser-helper/pack.py` from `manifest.json` and `manifest.firefox.json`.
+> No build step. The files are the unminified sources in `browser-helper/` of https://github.com/Harukili0321/egress-observatory at the release commit; `manifest.json` is produced by `browser-helper/pack.py` from `manifest.json` and `manifest.firefox.json`.
 >
-> To test, open https://blackslience-reaper.github.io/egress-observatory/ ; it checks the visitor's own exit IP, and any public IP can be entered in the query box. The "多源 IP 类型" section gains a "插件" row with per-provider results, and "查询详情" lists each provider's outcome. The extension acts only when that page asks: it fetches fixed public JSON endpoints, or opens fixed provider result pages in a temporary tab group, reads target-matched fields with `scripting.executeScript`, returns them to the requesting tab and closes the tabs it opened. It never interacts with CAPTCHAs; the user completes them.
+> To test, open https://harukili0321.github.io/egress-observatory/ ; it checks the visitor's own exit IP, and any public IP can be entered in the query box. The "多源 IP 类型" section gains a "插件" row with per-provider results, and "查询详情" lists each provider's outcome. The extension acts only when that page asks: it fetches fixed public JSON endpoints, or opens fixed provider result pages in a temporary tab group, reads target-matched fields with `scripting.executeScript`, returns them to the requesting tab and closes the tabs it opened. It never interacts with CAPTCHAs; the user completes them.
 >
 > ip-api.com's free endpoint is HTTP only, so the extension-page CSP omits `upgrade-insecure-requests`; `script-src 'self'` still applies and no remote code is loaded. The content script also matches `127.0.0.1` and `localhost` for local development of the site; the background accepts messages there only from port 4187.
 

@@ -47,7 +47,7 @@
       <h2>数据发送到哪里</h2>
       <p>目标 IP 会发送到上述查询服务；这些服务也会像普通访问一样看到连接的出口 IP，并按各自政策处理请求。ip-api.com 免费接口使用明文 HTTP，其余固定查询入口使用 HTTPS。扩展没有独立的数据收集服务器。</p>
       <p>IPPure 的本机信息接口例外：它不接收目标 IP，只描述发起请求的出口，因此扩展只在 Egress 检测本机出口时请求它，IPPure 看到的是浏览器当前的出口地址。它返回的出口与目标一致才回传字段；不一致时只回传“浏览器当前出口与目标不同”的状态，不回传它看到的地址。扩展不读取它返回的 User-Agent。</p>
-      <p>查询结果只通过扩展消息发给发起本轮查询的 Egress 标签页，再由该页的桥接脚本向同一页面来源发布。桥接脚本仅匹配 <code>https://blackslience-reaper.github.io/egress-observatory/*</code>、<code>http://127.0.0.1:4187/*</code> 和 <code>http://localhost:4187/*</code>；Firefox 的匹配模式不支持端口，Firefox 版匹配本机 <code>127.0.0.1</code> 与 <code>localhost</code> 的页面，后台只接受 4187 端口发来的查询。扩展不会向其他标签页广播报告。</p>
+      <p>查询结果只通过扩展消息发给发起本轮查询的 Egress 标签页，再由该页的桥接脚本向同一页面来源发布。桥接脚本仅匹配 <code>https://harukili0321.github.io/egress-observatory/*</code>、<code>http://127.0.0.1:4187/*</code> 和 <code>http://localhost:4187/*</code>；Firefox 的匹配模式不支持端口，Firefox 版匹配本机 <code>127.0.0.1</code> 与 <code>localhost</code> 的页面，后台只接受 4187 端口发来的查询。扩展不会向其他标签页广播报告。</p>
       <p>扩展不会读取或导出 Cookie、登录账号、密码、认证令牌或 API key，也不会把这些凭据复制给 Egress 或其他服务；它们由浏览器管理。来源结果页按浏览器正常规则使用自身会话，浏览器可能向 Cookie 所属站点发送 Cookie。扩展的公开 JSON 请求使用 <code>credentials: 'omit'</code>，不附带 Cookie 或其他浏览器会话凭据。</p>
 
       <h2>临时标签、手动验证与缓存</h2>
@@ -64,8 +64,8 @@
 
       <h2>用途限制与联系</h2>
       <p>扩展没有分析统计、广告追踪或遥测，不出售查询数据，也不为广告、数据经纪或与 IP 查询无关的目的共享数据。目标 IP 仅用于必要的来源查询，提取结果仅回到发起页面。扩展将数据用途和传输限制在上述单一功能内，遵守 Chrome Web Store 用户数据政策的 Limited Use 限制。</p>
-      <p>Egress 网站本身还会调用数据接口、进行连接实测，并为共享人数估计记录目标 IP 与查询方的加盐哈希，记录超过 30 天后在后续检测时删除；这些网站行为独立于扩展，详见 <a href="https://github.com/BlackSlience-Reaper/egress-observatory#隐私">项目 README 的隐私说明</a>。本政策中的“无统计”指扩展。</p>
-      <p>隐私问题与数据处理反馈请提交至 <a href="https://github.com/BlackSlience-Reaper/egress-observatory/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>；公开反馈中请隐去真实 IP 和凭据。</p>
+      <p>Egress 网站本身还会调用数据接口、进行连接实测，并为共享人数估计记录目标 IP 与查询方的加盐哈希，记录超过 30 天后在后续检测时删除；这些网站行为独立于扩展，详见 <a href="https://github.com/Harukili0321/egress-observatory#隐私">项目 README 的隐私说明</a>。本政策中的“无统计”指扩展。</p>
+      <p>隐私问题与数据处理反馈请提交至 <a href="https://github.com/Harukili0321/egress-observatory/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>；公开反馈中请隐去真实 IP 和凭据。</p>
     </article>
 
     <article id="english" class="card policy-copy" lang="en" aria-labelledby="english-title">
@@ -88,7 +88,7 @@
       <h3>Data destinations and credentials</h3>
       <p>The target IP is sent to the listed lookup services. Providers also see the connection's public IP as with any normal visit and process requests under their own policies. The free ip-api.com endpoint uses unencrypted HTTP; the other fixed lookup destinations use HTTPS. The extension operates no separate collection server.</p>
       <p>IPPure's self-lookup endpoint is the exception: it takes no target IP and describes only the exit that makes the request, so the extension requests it only when Egress checks the browser's own exit, and IPPure sees the browser's current exit address. Its fields are returned only when that exit matches the target; otherwise only the status “the browser's current exit differs from the target” is returned, never the address IPPure saw. The extension does not read the User-Agent it echoes.</p>
-      <p>Results go only to the Egress tab that initiated that query through extension messages, then to that page's own origin through its bridge script. The bridge matches only <code>https://blackslience-reaper.github.io/egress-observatory/*</code>, <code>http://127.0.0.1:4187/*</code> and <code>http://localhost:4187/*</code>. Firefox match patterns do not support ports, so the Firefox version matches local <code>127.0.0.1</code> and <code>localhost</code> pages and its background accepts queries only from port 4187. Reports are not broadcast to other tabs.</p>
+      <p>Results go only to the Egress tab that initiated that query through extension messages, then to that page's own origin through its bridge script. The bridge matches only <code>https://harukili0321.github.io/egress-observatory/*</code>, <code>http://127.0.0.1:4187/*</code> and <code>http://localhost:4187/*</code>. Firefox match patterns do not support ports, so the Firefox version matches local <code>127.0.0.1</code> and <code>localhost</code> pages and its background accepts queries only from port 4187. Reports are not broadcast to other tabs.</p>
       <p>The extension does not read or export cookies, account credentials, passwords, authentication tokens or API keys, or copy them to Egress or another service. Credentials remain browser-managed. Provider pages use their normal browser session, which may send cookies back to their owning site. Public JSON requests use <code>credentials: 'omit'</code> and omit cookies and other browser session credentials.</p>
 
       <h3>Tabs, manual challenges and retention</h3>
@@ -105,10 +105,10 @@
 
       <h3>Limited use and contact</h3>
       <p>The extension has no analytics, ad tracking or telemetry. Query data is not sold or shared for advertising, data brokerage or any purpose unrelated to the IP lookup. The target IP is used only for necessary provider queries, and extracted results return only to the initiating page. Data use and transfer are limited to this disclosed single purpose, consistent with the Limited Use requirements of the Chrome Web Store User Data Policy.</p>
-      <p>The Egress website separately calls data APIs, performs connection checks, and estimates shared usage by recording the target IP and a salted hash of the requester. Records older than 30 days are deleted during subsequent checks. These website activities are separate from the extension; see the <a href="https://github.com/BlackSlience-Reaper/egress-observatory#隐私">privacy section in the project README</a>. The no-analytics statement above applies to the extension.</p>
-      <p>Contact the maintainer about privacy or data handling through <a href="https://github.com/BlackSlience-Reaper/egress-observatory/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>. Redact actual IPs and credentials in public reports.</p>
+      <p>The Egress website separately calls data APIs, performs connection checks, and estimates shared usage by recording the target IP and a salted hash of the requester. Records older than 30 days are deleted during subsequent checks. These website activities are separate from the extension; see the <a href="https://github.com/Harukili0321/egress-observatory#隐私">privacy section in the project README</a>. The no-analytics statement above applies to the extension.</p>
+      <p>Contact the maintainer about privacy or data handling through <a href="https://github.com/Harukili0321/egress-observatory/issues" target="_blank" rel="noopener noreferrer">GitHub Issues</a>. Redact actual IPs and credentials in public reports.</p>
     </article>
-    <footer class="footer"><p><a href="./">返回 Egress / Back to Egress</a> · <a href="https://github.com/BlackSlience-Reaper/egress-observatory/tree/master/browser-helper" target="_blank" rel="noopener noreferrer">扩展源码 / Extension source ↗</a></p></footer>
+    <footer class="footer"><p><a href="./">返回 Egress / Back to Egress</a> · <a href="https://github.com/Harukili0321/egress-observatory/tree/master/browser-helper" target="_blank" rel="noopener noreferrer">扩展源码 / Extension source ↗</a></p></footer>
   </main>
 </body>
 </html>

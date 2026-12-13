@@ -38,7 +38,7 @@
       "./src/page-providers.js": "./src/page-providers.js?v=3",
       "./src/probes.js": "./src/probes.js?v=8",
       "./src/provider-pages.js": "./src/provider-pages.js?v=4.9",
-      "./src/render.js": "./src/render.js?v=4.55",
+      "./src/render.js": "./src/render.js?v=4.56",
       "./src/score.js": "./src/score.js?v=5.16",
       "./src/sources.js": "./src/sources.js?v=3.15",
       "./src/supplements.js": "./src/supplements.js?v=3",
@@ -55,11 +55,11 @@
   <header class="topbar">
     <a class="brand" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3.5 9h17M3.5 15h17"/></svg><span>Egress</span><em>IP 质量检测</em></a>
     <nav aria-label="页面">
-      <a class="nav-link" href="#breakdown-card">评分明细</a><a class="nav-link" href="https://x.com/BlackSlience" target="_blank" rel="noopener noreferrer" data-tip="广告投放与其他合作">合作 ↗</a><a class="nav-link" href="https://github.com/BlackSlience-Reaper/egress-observatory" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      <a class="nav-link" href="#breakdown-card">评分明细</a><a class="nav-link" href="https://x.com/BlackSlience" target="_blank" rel="noopener noreferrer" data-tip="广告投放与其他合作">合作 ↗</a><a class="nav-link" href="https://github.com/Harukili0321/egress-observatory" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
       <button id="theme-toggle" type="button" class="theme-toggle" aria-label="切换到深色"><svg class="ico-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg><svg class="ico-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6z"/></svg><span class="theme-label">深色</span></button>
       <button id="menu-btn" type="button" class="menu-btn" aria-expanded="false" aria-controls="menu-sheet" aria-label="菜单"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg></button>
     </nav>
-    <div id="menu-sheet" class="menu-sheet" hidden><a href="#breakdown-card">评分明细</a><a href="https://x.com/BlackSlience" target="_blank" rel="noopener noreferrer" data-tip="广告投放与其他合作">合作 ↗</a><a href="https://github.com/BlackSlience-Reaper/egress-observatory" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+    <div id="menu-sheet" class="menu-sheet" hidden><a href="#breakdown-card">评分明细</a><a href="https://x.com/BlackSlience" target="_blank" rel="noopener noreferrer" data-tip="广告投放与其他合作">合作 ↗</a><a href="https://github.com/Harukili0321/egress-observatory" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
   </header>
 
   <main id="main" class="wrap">
@@ -123,7 +123,7 @@
     <section class="card" id="breakdown-card"><h2 class="card-title">评分明细 <small>IP 本身与连接实测分开计；每类有上限，标 ? 的项证据不足或可能误判，按比例计</small></h2><div id="breakdown" class="breakdown"></div></section>
 
     <section class="card" id="type-results">
-      <div class="type-heading"><h2 class="card-title">多源 IP 类型</h2><a id="browser-helper-download" class="small" href="./downloads/egress-browser-helper-v1.3.8.zip" download="egress-browser-helper-v1.3.8.zip">Chrome 插件 v1.3.8 ↓</a></div>
+      <div class="type-heading"><h2 class="card-title">多源 IP 类型</h2><a id="browser-helper-download" class="small" href="./downloads/egress-browser-helper-v1.3.9.zip" download="egress-browser-helper-v1.3.9.zip">Chrome 插件 v1.3.9 ↓</a></div>
       <p id="auto-page-status" class="muted small" role="status" aria-live="polite"></p>
       <p id="chrome-challenges" class="small"></p>
       <div id="types" class="table-wrap"></div>
@@ -133,7 +133,7 @@
       <p id="browser-helper-store" class="small" hidden></p>
       <p class="small">离线安装（Chrome、Edge 等 Chromium 浏览器）：</p>
       <ol><li>下载 ZIP，解压到单独的文件夹。</li><li>打开 <code>chrome://extensions</code>（Edge 为 <code>edge://extensions</code>），开启“开发者模式”。</li><li>点击“加载已解压的扩展程序”，选择直接包含 <code>manifest.json</code> 的文件夹。更新时将新版文件解压到原安装目录，再点“重新加载”。</li><li>刷新本页，点击“查询”。</li></ol>
-      <p class="muted small">临时标签自动分组、读完关闭；等待验证时保留，停止等待或切换查询时清理。Cookie 留在浏览器内。<a href="https://github.com/BlackSlience-Reaper/egress-observatory/tree/master/browser-helper" target="_blank" rel="noopener noreferrer">源码与权限 ↗</a></p>
+      <p class="muted small">临时标签自动分组、读完关闭；等待验证时保留，停止等待或切换查询时清理。Cookie 留在浏览器内。<a href="https://github.com/Harukili0321/egress-observatory/tree/master/browser-helper" target="_blank" rel="noopener noreferrer">源码与权限 ↗</a></p>
       <details><summary>导入 IPinfo 网页</summary><p><a id="ipinfo-page-link" target="_blank" rel="noopener noreferrer">打开当前 IP 的 IPinfo 详情页 ↗</a>，全选复制页面文字，粘贴后点击导入。</p><textarea id="ipinfo-text" aria-label="IPinfo 网页文字" maxlength="120000"></textarea> <button id="ipinfo-apply" type="button">导入 IPinfo 字段</button><p id="ipinfo-message" role="status"></p></details>
       <details><summary>从 IPSuper 补全缺失类型</summary><p>将「导入类型」拖到书签栏，再打开当前 IP 的 IPSuper 查询。结果完整后点击书签，会在新页面按数据库补全缺失字段。</p><a id="ipsuper-bookmark" draggable="true">导入类型</a> · <a id="ipsuper-query" href="https://ipsuper.com/" target="_blank" rel="noopener noreferrer">打开 IPSuper 查询 ↗</a></details>
       <details><summary>从来源网页补全</summary><p>查询时会自动尝试来源网页。将「导入来源网页」拖到书签栏；在 IPHub、IPQualityScore、IPData、IPRegistry、DB-IP、Scamalytics、IP2Location、GreyNoise 或 ipapi.is 的目标结果页点击书签，可回传已显示的字段。只补充当前 IP 的缺失字段，同库合并。</p><a id="provider-bookmark" draggable="true">导入来源网页</a><p>也可粘贴网页报告 JSON：</p><textarea id="provider-text" aria-label="来源网页报告 JSON" maxlength="16000"></textarea> <button id="provider-apply" type="button">导入来源字段</button><p id="provider-message" role="status"></p></details>
@@ -150,7 +150,7 @@
         </div>
         <p id="own-key-status" class="muted small" role="status" aria-live="polite"></p>
       </form>
-      <p class="muted small">其他来源不允许浏览器直接调用，无法这样使用。如果你有多余的额度，可以<a href="https://github.com/BlackSlience-Reaper/egress-observatory#捐赠-api-key" target="_blank" rel="noopener noreferrer">捐赠 key</a>。</p>
+      <p class="muted small">其他来源不允许浏览器直接调用，无法这样使用。如果你有多余的额度，可以<a href="https://github.com/Harukili0321/egress-observatory#捐赠-api-key" target="_blank" rel="noopener noreferrer">捐赠 key</a>。</p>
       </details>
     </section>
 

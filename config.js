@@ -10,7 +10,7 @@ export const TURNSTILE_SITE_KEY = '0x4AAAAAAFzvPT8E7AAeJIDi';
 // Google reCAPTCHA v3 site key (www.google.com/recaptcha/admin → v3, same hostnames).
 export const RECAPTCHA_SITE_KEY = '6LcHbBAuAAAAAPZnTQiTzy68BDFtjwmBM6eqshjo';
 
-// Hostnames to register for both keys: blackslience-reaper.github.io, 127.0.0.1, localhost
+// Hostnames to register for both keys: harukili0321.github.io, 127.0.0.1, localhost
 
 // The local launcher's loopback lookup service. Hosted pages reach browser lookups through API_BASE.
 export const PAGE_LOOKUP_BASE = ['localhost', '127.0.0.1'].includes(location.hostname) ? 'http://127.0.0.1:4188' : null;

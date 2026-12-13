@@ -1,14 +1,14 @@
 blank_issues_enabled: false
 contact_links:
   - name: 打开网站
-    url: https://blackslience-reaper.github.io/egress-observatory/
+    url: https://harukili0321.github.io/egress-observatory/
     about: 直接检测 IP，不需要提交 issue。
   - name: 捐赠 API key
-    url: https://github.com/BlackSlience-Reaper/egress-observatory#捐赠-api-key
+    url: https://github.com/Harukili0321/egress-observatory#捐赠-api-key
     about: 请私下发送，不要把 key 发在 Issue 里。
   - name: 对分数有疑问
-    url: https://github.com/BlackSlience-Reaper/egress-observatory/blob/master/SCORING.md
+    url: https://github.com/Harukili0321/egress-observatory/blob/master/SCORING.md
     about: 先看评分规则：每一项的权重、上限和依据都在这里。
   - name: 报告安全问题
-    url: https://github.com/BlackSlience-Reaper/egress-observatory/security/advisories/new
+    url: https://github.com/Harukili0321/egress-observatory/security/advisories/new
     about: 请私下提交，不要发公开 issue。

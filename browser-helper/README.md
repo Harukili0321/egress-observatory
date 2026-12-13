@@ -1,6 +1,6 @@
-# Egress 浏览器扩展 v1.3.8
+# Egress 浏览器扩展 v1.3.9
 
-[隐私政策 / Privacy policy](https://blackslience-reaper.github.io/egress-observatory/privacy.html)
+[隐私政策 / Privacy policy](https://harukili0321.github.io/egress-observatory/privacy.html)
 
 ## 商店安装
 
@@ -15,7 +15,7 @@
 
 ## 离线安装
 
-适用于 Chrome、Edge 等 Chromium 浏览器，供访问不了 Chrome 网上应用店或想先审查代码时使用：[下载 ZIP](https://blackslience-reaper.github.io/egress-observatory/downloads/egress-browser-helper-v1.3.8.zip)。
+适用于 Chrome、Edge 等 Chromium 浏览器，供访问不了 Chrome 网上应用店或想先审查代码时使用：[下载 ZIP](https://harukili0321.github.io/egress-observatory/downloads/egress-browser-helper-v1.3.9.zip)。
 
 将 ZIP 解压到单独的文件夹。在 `chrome://extensions`（Edge 为 `edge://extensions`）开启开发者模式，点击“加载已解压的扩展程序”，选择直接包含 `manifest.json` 的文件夹。v1.3.5 及更早的离线包需要再进入一层 `browser-helper`。更新时把新版文件解压到原先加载的目录，点“重新加载”，再刷新 Egress 页面。点击“查询”或“重新检测”触发读取。
 
@@ -35,7 +35,9 @@ Firefox 正式版只能长期安装签名过的扩展，请从 Firefox 附加组
 
 在仓库根目录运行 `python browser-helper/pack.py`（macOS / Linux 可用 `python3`），从 manifest 读取版本，同步下载链接、标题和商店链接，生成 `downloads/` 离线 ZIP 和 `dist/` 中各浏览器的上传 ZIP：`-chrome.zip` 用于 Chrome 网上应用店、Edge 加载项与 Opera 加载项，`-firefox.zip` 用于 Firefox 附加组件。商店包的根目录直接包含 manifest，省略 README。
 
-两种包的代码相同，`manifest.firefox.json` 以 JSON Merge Patch 改写 manifest：后台改用 `background.scripts`；本地页面匹配不带端口的 `127.0.0.1` / `localhost`，因为 Firefox 的匹配模式不认端口，后台仍只接受 4187 端口发来的消息；扩展页 CSP 去掉 Firefox 默认的 `upgrade-insecure-requests`，否则 ip-api.com 的 HTTP 接口会被升级为 HTTPS 并返回 403；另加 gecko ID、最低版本 140 和数据收集声明。维护者发布材料见仓库中的 [STORE.md](https://github.com/BlackSlience-Reaper/egress-observatory/blob/master/browser-helper/STORE.md)。
+两种包的代码相同，`manifest.firefox.json` 以 JSON Merge Patch 改写 manifest：后台改用 `background.scripts`；本地页面匹配不带端口的 `127.0.0.1` / `localhost`，因为 Firefox 的匹配模式不认端口，后台仍只接受 4187 端口发来的消息；扩展页 CSP 去掉 Firefox 默认的 `upgrade-insecure-requests`，否则 ip-api.com 的 HTTP 接口会被升级为 HTTPS 并返回 403；另加 gecko ID、最低版本 140 和数据收集声明。维护者发布材料见仓库中的 [STORE.md](https://github.com/Harukili0321/egress-observatory/blob/master/browser-helper/STORE.md)。
+
+v1.3.9 跟随 GitHub 账号改名，把线上页面的匹配与来源校验从 `blackslience-reaper.github.io` 换成 `harukili0321.github.io`。旧域名已不再由本项目控制，因此不保留；v1.3.8 及更早版本在新网址上不会连接，需要更新。Firefox 的 gecko ID 首次上架后不能更改，保持原值。
 
 v1.3.8 新增 CrowdSec CTI 结果页（`app.crowdsec.net/cti/<IP>`），在网站没有配置 CrowdSec key 时补全社区信誉、攻击行为和分类。分类中只有 Tor 计入评分；VPN / 代理分类是 CrowdSec 的推断，只展示。页面加载完成后才取回记录，取回前显示的空白卡片与“没有任何上报”的结果都标为 Unknown IP，所以插件结合页面自身查询请求的状态和卡片内容区分：接口已应答、卡片带有国家或 AS 但没有任何上报记录时，记为“社区未上报”；429 记为额度用尽（未登录每小时 5 次、每 24 小时 10 次）。加载中的空白卡片不会被当作结果。
 
