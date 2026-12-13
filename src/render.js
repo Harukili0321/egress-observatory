@@ -215,8 +215,10 @@ let pointerX, pointerY;
 
 // Each rebuilt target has a semantic key within its persistent render container.
 // Unchanged controls (including static header buttons) keep their DOM identity.
+// Ids that nameTipTargets generates are skipped: they sit on targets rebuilt with each render, including a tile
+// that holds another target (the ASN tag in its tile), so only an id written in the markup marks the container.
 function rememberTarget(el) {
-  return el && { el, root: el.closest('[id]'), key: el.dataset.focusKey };
+  return el && { el, root: el.closest('[id]:not([id^="tip-target-"])'), key: el.dataset.focusKey };
 }
 function currentTarget(target) {
   if (!target) return null;
@@ -239,12 +241,43 @@ function setTipContent(text) {
   body.textContent = rest.join('\n');
   tipNode.append(title, body);
 }
+// While a tip shows, its target points at it with aria-describedby, so a screen reader reads the tip (masked like the
+// screen) after the target's own name. Other describedby ids on the target are kept.
+let describedEl = null;
+function describe(target) {
+  if (describedEl === target) return;
+  undescribe();
+  const ids = (target.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+  if (!ids.includes('tip')) target.setAttribute('aria-describedby', [...ids, 'tip'].join(' '));
+  describedEl = target;
+}
+function undescribe() {
+  if (!describedEl) return;
+  const ids = (describedEl.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== 'tip');
+  if (ids.length) describedEl.setAttribute('aria-describedby', ids.join(' ')); else describedEl.removeAttribute('aria-describedby');
+  describedEl = null;
+}
+// Focusable cards and tags that only carry a tip are not controls (Enter does nothing), so they get no button role:
+// a tile, meter or tag becomes a named group, and a score line keeps its list-item role. Each is named by its own
+// visible text through aria-labelledby pointing at itself, so the name is masked by "隐藏 IP" exactly as the text is.
+// Links and buttons with tips already have a role and a name. Every render path goes through the observer below.
+const TIP_TARGETS = '[data-tip][tabindex="0"]:not([aria-labelledby], a[href], button, input, select, textarea, summary)';
+let tipTargetIds = 0;
+function nameTipTargets(root) {
+  const targets = [...(root.matches(TIP_TARGETS) ? [root] : []), ...root.querySelectorAll(TIP_TARGETS)];
+  for (const el of targets) {
+    if (!el.id) el.id = `tip-target-${++tipTargetIds}`;
+    if (el.tagName !== 'LI' && !el.hasAttribute('role')) el.setAttribute('role', 'group');
+    el.setAttribute('aria-labelledby', el.id);
+  }
+}
 // Shown from both the event handlers and afterRerender (which runs outside
 // initTooltips' scope), so it lives at module level.
 function showTip(target, mode) {
   tipFor = target;
   tipMode = mode;
   setTipContent(target.dataset.tip);
+  describe(target);
   const rect = target.getBoundingClientRect();
   // Keyboard focus can scroll smoothly into view over several render frames.
   tipNode.classList.toggle('on', rect.top < innerHeight && rect.bottom > 0);
@@ -258,6 +291,10 @@ export function initTooltips() {
   tipNode = document.createElement('div');
   tipNode.id = 'tip'; tipNode.setAttribute('role', 'tooltip');
   document.body.append(tipNode);
+  nameTipTargets(document.body);
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) if (node.nodeType === Node.ELEMENT_NODE) nameTipTargets(node);
+  }).observe(document.body, { childList: true, subtree: true });
   const pick = event => event.target.closest?.('[data-tip]');
   document.addEventListener('pointermove', event => {
     // Layout changes can put a different card under a stationary pointer.
@@ -282,6 +319,7 @@ export function initTooltips() {
 function hideTip() {
   tipFor = tipMode = null;
   tipNode.classList.remove('on');
+  undescribe();
 }
 export function beforeRerender() {
   const active = document.activeElement;
@@ -419,9 +457,11 @@ function gauge(value, { low = '高危', high = '可信', label = '' } = {}) {
     + '</span>';
 }
 
+// The tile's colour and icon are decorative (aria-hidden), so its verdict is also written out for screen readers.
+const TILE_WORD = { good: '正常', warn: '需留意', bad: '有风险', info: '仅供参考', none: '没有数据', pending: '检测中' };
 function tile({ label, level, value, sub, pts, title, wide = false }) {
   return `<div class="tile lv-${level}${pts >= 1 ? ' has-pen' : ''}${wide ? ' tile-wide' : ''}" ${title ? `tabindex="0" data-focus-key="tile:${esc(label)}" data-tip="${esc(title)}"` : ''}>
-    <div class="tile-head">${icon(level)}<span class="tile-label">${esc(label)}</span>${pen(pts)}</div>
+    <div class="tile-head">${icon(level)}<span class="tile-label">${esc(label)}</span>${TILE_WORD[level] ? `<span class="sr-only">（${TILE_WORD[level]}）</span>` : ''}${pen(pts)}</div>
     <div class="tile-value">${level === 'pending' && value === '—' ? WAIT : value}${sub ? ` <small>${sub}</small>` : ''}</div>
   </div>`;
 }
@@ -965,7 +1005,7 @@ function sourceValue(id, d) {
     case 'sfs': return d.appears ? `记录 ${d.appears} 次` : '无记录';
     case 'otx': return d.benign ? '白名单 / 误报' : d.pulses ? `${d.pulses} 份威胁报告${d.lastPulse ? ` · 最近 ${d.lastPulse}` : ''}` : '无威胁报告';
     case 'netapi': return d.listedNow || d.listed30d ? [`${d.listedNow ? '48 小时内' : '30 天内'}攻击过蜜罐`, d.attack, d.lastAttack && `最近 ${d.lastAttack.slice(0, 10)}`].filter(Boolean).join(' · ') : '近 30 天未观测到攻击';
-    case 'greynoise': return d.classification === 'unseen' || d.noise === false ? '未观测到扫描' : [({ benign: '良性扫描', malicious: '恶意扫描', suspicious: '可疑扫描', unknown: '扫描' })[d.classification] || d.classification, d.name].filter(Boolean).join(' · ') || '—';
+    case 'greynoise': return d.classification === 'unseen' || d.noise === false ? '未观测到扫描' : [({ benign: '良性扫描', malicious: '恶意扫描', suspicious: '可疑扫描', unknown: '扫描' })[d.classification] || d.classification, d.actor].filter(Boolean).join(' · ') || '—';
     case 'onionoo': return d.flags.tor ? 'Tor 出口' : d.torRelay ? 'Tor 中继（非出口）' : '不在 Tor 列表';
     case 'ptr': return d.hostname || '无 PTR';
     case 'blackbox': {

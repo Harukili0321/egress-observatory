@@ -25,7 +25,8 @@ export function readProviderReport(report, ip) {
       else if (key === 'block') { if ([0,1,2].includes(value)) data[key] = value; }
       else if (['geoVote','asnVote','noise','sideBroadcast'].includes(key)) { if (typeof value === 'boolean') data[key] = value; }
       else if (key === 'lat' || key === 'lon') { if (typeof value === 'number' && Math.abs(value) <= (key === 'lat' ? 90 : 180)) data[key] = value; }
-      else if (typeof value === 'string' && value.length <= 240) data[key] = value;
+      // The page extractor, helper extension included, reports GreyNoise's actor as `name`; keep it as `actor` so it never replaces the source's own name.
+      else if (typeof value === 'string' && value.length <= 240) data[key === 'name' ? 'actor' : key] = value;
     }
     for (const key of ['vpn','proxy','tor','hosting','mobile','abuser','crawler','relay','resProxy','bogon']) if (typeof row.data?.flags?.[key] === 'boolean') data.flags[key] = row.data.flags[key];
     if (!Object.keys(data.flags).length && Object.keys(data).every(key => ['flags','geoVote','asnVote'].includes(key))) {

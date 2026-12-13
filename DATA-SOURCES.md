@@ -99,6 +99,53 @@ IPSuper 风险矩阵按其页面图例读取：`detected` 为明确阳性，普�
 
 IPOK 补充覆盖其已返回的 IPHub、vpnapi.io、Scamalytics、IPQS、ip-api、ipapi.is、Proxycheck 和 AbuseIPDB 具名行。只有目标一致、行明确成功且观测时间在最近 72 小时的记录用于补缺；时间不明、超过时限和额度不足均保留原因。支持明确的使用 / 公司类型、风险分与匿名标记，已有同库字段优先。IPSuper Chrome 页面与云端页面同时返回时使用较新的观察，避免旧缓存覆盖新补全。
 
+## 插件网页读取评估
+
+2026-12-13 逐个核对了站点已在用、但插件还不读取网页的来源。
+
+核对方式：
+- 用一个公共 DNS 解析器地址打开各来源的结果页。有 Cloudflare 安全校验的页面，在真实 Chrome 中打开。
+- 把页面字段和站点现有接口返回的字段对照。
+- 查看来源自己的使用说明和条款。
+
+**不接入**：网页不比现有接口多出可用字段，或者来源不允许程序读取网页。
+
+- **ipwho.is**：`ipwho.is/<IP>` 即使按网页请求，返回的也是 `application/json`，和站点已调用的接口相同。
+- **ipapi.co**：结果页的 HTML 不含目标数据，页面里的查询框调用的就是站点已在用的 `/<IP>/json/` 接口。
+- **AlienVault OTX**：指标页是单页应用的空壳（约 8 KB，不含目标数据），内容来自站点已在用的公开接口 `/api/v1/indicators/IPv4/<IP>/…`。需要更多字段时，直接增加接口分段即可。
+- **Net.Coffee**：页面脚本 `ip-page.js` 读取的是站点已在用的 `/api/ip/lookup/<IP>`。其余模块是端口扫描、全球 Ping 和相关 IP，评分用不到；端口扫描还会主动探测目标，不应由检测页面触发。
+- **iplocation.net**：
+  - 主结果写明数据由 IP2Location 提供，VPN、代理、Tor 和欺诈分也来自 IP2Location，站点已经通过后端和插件读取 IP2Location。
+  - 对比表里的 ipapi.is、IPinfo、Ipregistry 也已直接查询，读取网页会重复计票；只有 IPBase 是新库，而且只有地理位置。
+  - 站点继续用 iplocation.net 的接口读取国家和运营商。
+- **StopForumSpam**：官网把接口、插件和下载文件作为自动获取数据的方式，站点已直接调用接口。结果页前有 Cloudflare 安全校验。
+- **GetIPIntel**：
+  - 网页查询每次都要通过 Cloudflare Turnstile，页面写明自动查询请使用免费接口，条款也不允许随意或连续查询 IP。
+  - 插件不处理人机验证，所以继续走需要联系邮箱的可选后端接口。
+- **vpnapi.io**：
+  - 官网没有按 IP 的固定结果地址。首页演示只查访问者自己的 IP，调用时带页面内嵌的 key 和 CSRF 令牌。
+  - 继续使用需要 key 的可选后端接口。
+- **Shodan**：
+  - [服务条款](https://account.shodan.io/terms)禁止用脚本或爬虫等自动方式访问网站。
+  - 站点用的 InternetDB 是官方提供给程序查询的免 key 接口，已覆盖端口、主机名、标签和漏洞。
+- **bgp.tools**：
+  - [官方说明](https://bgp.tools/kb/api)网页只面向人工浏览，抓取 HTML 的用户可能被直接封禁，自动查询应使用 whois 或数据导出。
+  - 前缀和 ASN 信息已由 RIPEstat 与 RDAP 提供，bgp.tools 继续只作为链接。
+- **Cloudflare Radar**：
+  - `radar.cloudflare.com/ip/<IP>` 可以查任意地址，但只展示地理位置、所属 AS 和近 7 天的公开 URL 扫描，没有针对这个 IP 的风险信号。
+  - 本机出口的 Cloudflare 视角已由 Radar 的连接测试接口（`check-perf`）读取，ASN 的机器流量占比经后端 Radar 接口获取。
+
+**可接入**（插件读取由单独的改动实现）：
+
+- **CrowdSec CTI**：
+  - `app.crowdsec.net/cti/<IP>` 未登录也能打开，结果显示在页面上。未登录额度为每 24 小时 10 次、每小时 5 次，登录后提高。
+  - 页面字段有：社区置信度、首次与最近出现时间、Known For（行为）、MITRE 技术、IP 段、反向 DNS、分类、所在的屏蔽列表、被攻击国家和攻击详情。
+  - Activity 区的 “The CrowdSec community has never reported this IP” 不能单独作为“未上报”的依据：有旧攻击记录的地址也显示这句。是否未上报要看页面取回的记录。
+- **IPPure**：
+  - 没有按 IP 查询的结果页，但提供只查调用者自己的公开接口 `my.ippure.com/v1/info`（官方标注为测试阶段）。它返回风险系数 `fraudScore`、是否住宅 `isResidential` 和是否广播 `isBroadcast`。
+  - 响应没有 CORS 头，网页不能直接调用。
+  - 插件在用户自己的浏览器里请求时，结果属于浏览器当前的出口，只有返回的 `ip` 与目标一致时才能使用，所以只适合检测本机出口。
+
 ## Net.Coffee 的底层来源
 
 目标查询响应（`https://ip.net.coffee/api/ip/lookup/<IP>`）的 `geo_sources` 为地理观察。抽样查询返回 g1、g2、g3、g7；[页面脚本](https://ip.net.coffee/ip/ip-page.js?v=20260910d)按 g1、g7、g3、g2 排序。公开响应和显示逻辑没有给出这些代码与具体厂商的对应关系。company_type、isResidential、is_datacenter 是顶层汇总字段，没有逐库标签。本站保留各来源代号，只在旁证区展示，不参与数据库类型或定位投票。[官方卡片说明](https://card.net.coffee/)披露的资料包括 BGP、反向 DNS、WHOIS 和历史滥用记录。
