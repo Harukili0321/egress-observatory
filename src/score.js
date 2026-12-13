@@ -90,6 +90,48 @@ const r3 = value => Math.round(value * 1000) / 1000;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const pct = value => `${Math.round(value * 100)}%`;
 
+/** Piecewise-linear interpolation through [x, y] knots sorted by x. */
+function interp(knots, x) {
+  if (x <= knots[0][0]) return knots[0][1];
+  for (let i = 1; i < knots.length; i++) {
+    const [x1, y1] = knots[i];
+    if (x <= x1) { const [x0, y0] = knots[i - 1]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); }
+  }
+  return knots[knots.length - 1][1];
+}
+
+/**
+ * Vendors' risk scores sit on different scales: IPQS 75 is merely "suspicious", Scamalytics 75 is already "high".
+ * Each is mapped onto one action scale through the thresholds the vendor publishes: 0–25 allow, 25–50 challenge
+ * (CAPTCHA), 50–75 step-up (SMS, manual review), 75–100 deny. Proxycheck (v3 bands 0–25 / 26–50 / 51–75 / 76–100),
+ * AbuseIPDB (75–100 recommended for blocking, 25 the lowest it allows) and the ipapi.is labels (3 / 10 / 40 / 70 / 90)
+ * already sit on it; sources not listed here are read as they are.
+ */
+export const RISK_SCALES = Object.freeze({
+  // Scamalytics: 0–19 low (allow), 20–59 medium (CAPTCHA), 60–89 high (step-up), 90–100 very high (block or review).
+  scamalytics: [[0, 0], [20, 25], [60, 50], [90, 75], [100, 100]],
+  // IPQualityScore: ≥ 75 suspicious but not necessarily fraudulent, ≥ 90 recommended to flag or block.
+  ipqs: [[0, 0], [75, 25], [90, 75], [100, 100]],
+  // GetIPIntel (proxy probability × 100): below 0.90 low risk, above 0.95 worth a look, above 0.99 most likely a proxy.
+  getipintel: [[0, 0], [90, 25], [99, 75], [100, 100]],
+});
+/** A source's raw 0–100 risk score on the shared action scale. */
+export function calibrateRisk(id, raw) {
+  const value = clamp(raw, 0, 100);
+  return RISK_SCALES[id] ? Math.round(interp(RISK_SCALES[id], value)) : value;
+}
+/** The action a calibrated score usually meets. */
+export const riskBand = value => (value >= 75 ? '拒绝' : value >= 50 ? '加强验证' : value >= 25 ? '人机验证' : '放行');
+/** Share of a risk item's full points that a calibrated score costs: little while sites let it through, most once they deny. */
+const RISK_COST = [[0, 0], [25, 0.1], [50, 0.4], [75, 0.8], [100, 1]];
+const riskCost = value => interp(RISK_COST, clamp(value, 0, 100));
+/** Threat reports lose weight with age: addresses change hands, and OTX pulses never expire. */
+const reportAge = date => {
+  const days = date ? (NOW() - Date.parse(date)) / 864e5 : NaN;
+  if (!Number.isFinite(days) || days <= 90) return { k: 1, text: '' };
+  return days <= 365 ? { k: 0.5, text: '超过 90 天，按 50% 计' } : { k: 0.25, text: '超过一年，按 25% 计' };
+};
+
 /** A "?" on a score item: k is the share of its points that still counts, why says what makes it doubtful. */
 const unsureLabel = (certainty, what) => (certainty < UNSURE ? { k: Math.max(0, certainty) / UNSURE, why: `${what}确定度 ${pct(certainty)}` } : null);
 
@@ -326,15 +368,12 @@ export function score(evidence) {
   if (anonFlags.crawler.E > 0) add('anon', 'crawler', '爬虫 / 自动化', 8 * anonFlags.crawler.E, voteText(anonFlags.crawler), [labelDoubt(anonFlags.crawler)]);
   const anonAny = Math.max(anonFlags.vpn.E, anonFlags.proxy.E);
   const devices = sources.find(source => source.id === 'proxycheck')?.devices;
-  if (devices?.address >= 10) {
-    add('anon', 'shared', '多设备共用出口', devices.address >= 50 ? 5 : 3, `Proxycheck 估计该地址近期约 ${devices.address} 台设备`);
-  }
   // Egress's own log: distinct browsers that checked this IP from this IP itself in the last 30 days.
   // 4–10 is normal, from 11 on each extra person costs 0.5, up to 10. See sharingOf for how it reads with Proxycheck.
+  // Both sharing items are deducted below, once the IP type is known: a mobile carrier's NAT is shared by design.
   const seen = evidence.seen?.callerKnown ? evidence.seen : null;
   const sharers = seen?.sharers || 0;
   const sharersText = `近 ${seen?.windowDays || 30} 天约 ${sharers} 个不同浏览器从这个 IP 出口做过检测`;
-  if (sharers > 10) add('anon', 'sharers', '共享人数多', Math.min(10, (sharers - 10) * 0.5), sharersText);
 
   // ---------- network type ----------
   const hostingVotes = flagVotes(sources, 'hosting').concat(extraVotes.hosting || []);
@@ -386,6 +425,21 @@ export function score(evidence) {
   }
   typeMix = typeMix.filter(item => item.share > 0.005).sort((a, b) => b.share - a.share).map(item => ({ ...item, share: r1(item.share * 100) / 100 }));
 
+  // Carrier-grade NAT: a mobile carrier puts hundreds of subscribers behind one address and rotates its pool, so many
+  // devices on the address, or listed neighbours in the pool, say little about this subscriber. Fraud engines treat CGNAT
+  // as shared rather than as a proxy, so the sharing items scale by (1 − mobile share) and the neighbour count by
+  // (1 − 0.5 × mobile share). Anonymity labels and threat lists on the address itself still count in full.
+  const mobileShare = typeMix.filter(item => item.value === 'mobile').reduce((sum, item) => sum + item.share, 0);
+  const cgnatK = 1 - mobileShare; const nbCgnatK = 1 - 0.5 * mobileShare;
+  const cgnatNote = k => (k < 0.995 ? `；移动网络多人共用 NAT 出口，按 ${pct(k)} 计` : '');
+  const sharedPts = devices?.address >= 50 ? 5 : devices?.address >= 10 ? 3 : 0;
+  const sharersPts = sharers > 10 ? Math.min(10, (sharers - 10) * 0.5) : 0;
+  if (sharedPts) add('anon', 'shared', '多设备共用出口', sharedPts * cgnatK, `Proxycheck 估计该地址近期约 ${devices.address} 台设备${cgnatNote(cgnatK)}`);
+  if (sharersPts) add('anon', 'sharers', '共享人数多', sharersPts * cgnatK, sharersText + cgnatNote(cgnatK));
+  // An item relieved to nothing leaves no line of its own, so say why it is missing.
+  const waived = [sharedPts * cgnatK <= 0.05 && sharedPts && '多设备共用出口', sharersPts * cgnatK <= 0.05 && sharersPts && '共享人数多'].filter(Boolean);
+  if (waived.length) note('info', `移动网络由运营商 NAT 多人共用出口，${waived.join('、')}不扣 IP 分${sharedPts && waived.includes('多设备共用出口') ? '；这类出口更常遇到验证码，验证码场景仍计多设备共用' : ''}`);
+
   const typeDoubt = unsureLabel(typeCertainty, '类型标签');
   if (hosting.E > 0) add('network', 'hosting', '机房 IP', 15 * hosting.E, voteText(hosting, '来源标记机房'), [typeDoubt, labelDoubt(hosting)]);
   else if (ipType === 'hosting' && typeFrom === 'asn') add('network', 'hosting-asn', '机房 IP（按 ASN 推断）', 10 * (asnHosting ?? 0.7), asnInfo.inferred?.reasons?.[0] || '', [typeDoubt]);
@@ -433,7 +487,7 @@ export function score(evidence) {
     if (nb.whole.length) add('neighbours', 'block-listed', '整个网段被列入威胁列表', 15, `${nb.prefix} 整段在 ${nb.whole.join('、')}`);
     if (nb.count) {
       const pts = nb.count >= 30 ? 14 : nb.count >= 10 ? 10 : nb.count >= 3 ? 6 : 3;
-      add('neighbours', 'neighbours', '同网段邻居上榜', pts, `${nb.prefix} 内另有 ${nb.count} 个地址近期上榜${nb.lists.length ? `（${nb.lists.join('、')}）` : ''}${nb.abuseipdb?.reported ? `；AbuseIPDB 30 天内 ${nb.abuseipdb.reported} 个被举报` : ''}`);
+      add('neighbours', 'neighbours', '同网段邻居上榜', pts * nbCgnatK, `${nb.prefix} 内另有 ${nb.count} 个地址近期上榜${nb.lists.length ? `（${nb.lists.join('、')}）` : ''}${nb.abuseipdb?.reported ? `；AbuseIPDB 30 天内 ${nb.abuseipdb.reported} 个被举报` : ''}${cgnatNote(nbCgnatK)}`);
     }
     if (nb.tor) add('neighbours', 'neighbour-tor', '同网段有 Tor 节点', 3, `${nb.prefix} 内有 ${nb.tor} 个 Tor 中继`);
   }
@@ -450,11 +504,14 @@ export function score(evidence) {
   if (asnInfo.rpki === 'invalid') add('neighbours', 'rpki', 'RPKI 校验无效', 3, '该前缀的路由宣告与 ROA 不符，可能是配置错误或劫持');
 
   // ---------- abuse ----------
+  // Each vendor's score is first put on the shared action scale (see RISK_SCALES); the raw value stays for display.
   const riskEntries = [];
   for (const source of sources) {
     if (typeof source.risk !== 'number') continue;
-    riskEntries.push({ by: source.name, v: clamp(source.risk, 0, 100), w: (SOURCE_WEIGHTS[source.id] || {}).risk ?? 0.5 });
+    const raw = clamp(source.risk, 0, 100);
+    riskEntries.push({ by: source.name, raw, v: calibrateRisk(source.id, raw), w: (SOURCE_WEIGHTS[source.id] || {}).risk ?? 0.5 });
   }
+  const riskText = entry => `${entry.by} ${entry.raw}${entry.v !== entry.raw ? `（折算 ${entry.v}）` : ''}`;
   const riskW = riskEntries.reduce((sum, entry) => sum + entry.w, 0);
   // One major vendor's high score matters even if others say 0: blend the weighted mean with the (weight-capped) maximum.
   // The more vendors answer, the less a lone outlier counts: the maximum's share is 0.4 up to 3 vendors, 0.4·√(3/n) beyond.
@@ -466,9 +523,10 @@ export function score(evidence) {
   // the stronger that evidence, the less the score adds on top of it (down to 60% with a confirmed anonymous exit).
   const riskOverlap = Math.max(anonAny, tor.E, 0.5 * hosting.E);
   const riskK = 1 - 0.4 * riskOverlap;
+  // Sites act on bands, not on single points: a score in the allow band costs at most 3, the deny band 24–30.
   if (risk) {
-    add('abuse', 'risk', '欺诈 / 风险分', 0.3 * risk * riskK,
-      riskEntries.map(entry => `${entry.by} ${entry.v}`).join(' · ') + (riskK < 0.995 ? `；与代理 / 机房标记重叠，按 ${pct(riskK)} 计` : ''), [asnDoubt]);
+    add('abuse', 'risk', '欺诈 / 风险分', 30 * riskCost(risk) * riskK,
+      `${riskEntries.map(riskText).join(' · ')}；综合 ${risk}，${riskBand(risk)}档` + (riskK < 0.995 ? `；与代理 / 机房标记重叠，按 ${pct(riskK)} 计` : ''), [asnDoubt]);
   }
   const abuser = tally([...flagVotes(sources, 'abuser'), ...(extraVotes.abuser || [])]);
   if (abuser.E > 0) add('abuse', 'abuser', '滥用 / 入侵记录', 10 * abuser.E, voteText(abuser), [labelDoubt(abuser)]);
@@ -494,8 +552,11 @@ export function score(evidence) {
     add('abuse', 'firehol', '威胁情报列表', pts, attack.map(item => item.detail || item.name).join('、'));
   }
   const otx = sources.find(source => source.id === 'otx');
+  // A pulse's last update bounds how old its entries are: once all pulses are stale the reports count for less.
+  const otxAge = reportAge(otx?.lastPulse);
   if (otx?.pulses && !otx.benign) {
-    add('abuse', 'otx', '威胁情报报告提及', otx.pulses >= 10 ? 10 : otx.pulses >= 3 ? 6 : 3, `AlienVault OTX ${otx.pulses} 份报告${otx.pulseNames?.length ? `：${otx.pulseNames.slice(0, 2).join('；')}` : ''}`);
+    add('abuse', 'otx', '威胁情报报告提及', (otx.pulses >= 10 ? 10 : otx.pulses >= 3 ? 6 : 3) * otxAge.k,
+      `AlienVault OTX ${otx.pulses} 份报告${otx.pulseNames?.length ? `：${otx.pulseNames.slice(0, 2).join('；')}` : ''}${otx.lastPulse ? `；最近更新 ${otx.lastPulse.slice(0, 10)}` : ''}${otxAge.text ? `，${otxAge.text}` : ''}`);
   }
   const vt = sources.find(source => source.id === 'virustotal');
   if (vt?.vtMalicious) add('abuse', 'vt', '安全厂商标记恶意', vt.vtMalicious >= 5 ? 12 : vt.vtMalicious >= 2 ? 8 : 3, `VirusTotal ${vt.vtMalicious} 家判定恶意${vt.vtSuspicious ? `、${vt.vtSuspicious} 家可疑` : ''}`);
@@ -648,11 +709,12 @@ export function score(evidence) {
     geo: { country, city, support: countrySupport, countries, families: familySeen.size, count: geoCount, level: !country ? 'none' : countries.length > 1 ? 'warn' : 'good' },
     anon: { vpn: anonFlags.vpn, proxy: anonFlags.proxy, relay: anonFlags.relay, crawler: anonFlags.crawler, E: anonAny, level: anonFlags.vpn.of + anonFlags.proxy.of === 0 ? 'none' : anonAny >= 0.5 ? 'bad' : anonAny > 0 ? 'warn' : 'good' },
     tor: { ...tor, level: tor.of === 0 ? 'none' : tor.E > 0 ? 'bad' : 'good' },
-    risk: { value: risk, entries: riskEntries, level: risk === null ? 'none' : risk >= 70 ? 'bad' : risk >= 35 ? 'warn' : 'good' },
+    // On the action scale: step-up or deny is bad, a challenge is a warning.
+    risk: { value: risk, band: risk === null ? null : riskBand(risk), entries: riskEntries, level: risk === null ? 'none' : risk >= 50 ? 'bad' : risk >= 25 ? 'warn' : 'good' },
     abuse: { abuser, sfs: sfs ? { appears: sfs.appears || 0, lastseen: sfs.lastseen || null } : null, lists: attack.map(item => item.name), 
       // For the tooltip: every attack / spam list that answered and every one that lists the IP, scored or not.
       listsChecked: threatLists.length, listed: threatLists.filter(item => item.listed).map(item => item.name),
-      otx: otx ? { pulses: otx.pulses || 0, benign: Boolean(otx.benign) } : null, vt: vt ? { malicious: typeof vt.vtMalicious === 'number' ? vt.vtMalicious : null, suspicious: typeof vt.vtSuspicious === 'number' ? vt.vtSuspicious : null } : null,
+      otx: otx ? { pulses: otx.pulses || 0, benign: Boolean(otx.benign), last: otx.lastPulse || null, ageK: otxAge.k } : null, vt: vt ? { malicious: typeof vt.vtMalicious === 'number' ? vt.vtMalicious : null, suspicious: typeof vt.vtSuspicious === 'number' ? vt.vtSuspicious : null } : null,
       netapi: netapi ? { now: Boolean(netapi.listedNow), d30: Boolean(netapi.listed30d), attack: netapi.attack || null, first: netapi.firstSeen || null, last: netapi.lastAttack || null } : null,
       level: (abuser.E > 0 || attack.length || sfs?.appears) ? 'bad' : (abuser.of || sfs || lists.length) ? 'good' : 'none' },
     dnsbl: { listed: dnsblListed.map(item => item.name), checked: dnsbl.filter(item => item.kind !== 'tor').length, level: !dnsbl.length ? 'none' : dnsblListed.length ? 'bad' : 'good' },
@@ -679,7 +741,7 @@ export function score(evidence) {
   const broadcastE = native === false ? 1 - nativeShare : 0;
   const leaseE = lease?.leased || lease?.possible ? clamp(lease.confidence / 0.7, 0, 1) : 0;
   const sharedE = devices?.address >= 50 ? 1 : devices?.address >= 10 ? 0.5 : 0;
-  const nbE = !nb ? 0 : nb.whole.length ? 1 : nb.count >= 10 ? 0.7 : nb.count >= 3 ? 0.4 : nb.count ? 0.2 : 0;
+  const nbE = !nb ? 0 : nb.whole.length ? 1 : (nb.count >= 10 ? 0.7 : nb.count >= 3 ? 0.4 : nb.count ? 0.2 : 0) * nbCgnatK;
   const asnAbuseE = !rep ? 0 : rep.ratio >= 15 ? 1 : rep.ratio >= 5 ? 0.6 : rep.ratio >= 2 ? 0.3 : 0;
   const abuseE = Math.max(abuser.E, attack.length ? 1 : 0);
   const mailListed = dnsblListed.filter(item => item.kind === 'mail');
@@ -705,10 +767,11 @@ export function score(evidence) {
     broadcast: pts => hit('广播 IP', pts * broadcastE, `注册地 ${regCountry}，定位 ${country}`, [nativeDoubt]),
     geoSplit: pts => hit('定位不一致', pts * geoSplitE, countries.map(item => `${item.value} ${Math.round(item.share * 100)}%`).join(' · ')),
     lease: pts => hit('租赁地址段', pts * leaseE, lease?.reasons?.[0] || '', [leaseDoubt]),
-    shared: pts => hit('多设备共用出口', pts * sharedE, devices ? `Proxycheck 估计近期约 ${devices.address} 台设备` : ''),
-    risk: per => hit('欺诈 / 风险分', per * riskV * riskK, `综合风险分 ${riskV}${riskK < 0.995 ? `，与代理 / 机房标记重叠，按 ${pct(riskK)} 计` : ''}`, [asnDoubt]),
+    // Pass cgnat = false where shared NAT itself costs: CAPTCHA and rate limits hit CGNAT addresses more often.
+    shared: (pts, cgnat = true) => hit('多设备共用出口', pts * sharedE * (cgnat ? cgnatK : 1), devices ? `Proxycheck 估计近期约 ${devices.address} 台设备${cgnat ? cgnatNote(cgnatK) : ''}` : ''),
+    risk: per => hit('欺诈 / 风险分', per * 100 * riskCost(riskV) * riskK, `综合风险分 ${riskV}（${riskBand(riskV)}档）${riskK < 0.995 ? `，与代理 / 机房标记重叠，按 ${pct(riskK)} 计` : ''}`, [asnDoubt]),
     abuse: pts => hit('滥用 / 威胁记录', pts * abuseE, [abuser.yes ? voteText(abuser) : '', attack.map(item => item.name).join('、')].filter(Boolean).join('；'), [attack.length ? null : labelDoubt(abuser)]),
-    neighbours: pts => hit('同网段邻居上榜', pts * nbE, nb ? (nb.whole.length ? `${nb.prefix} 整段在 ${nb.whole.join('、')}` : `${nb.prefix} 内 ${nb.count} 个地址上榜`) : ''),
+    neighbours: pts => hit('同网段邻居上榜', pts * nbE, nb ? (nb.whole.length ? `${nb.prefix} 整段在 ${nb.whole.join('、')}` : `${nb.prefix} 内 ${nb.count} 个地址上榜${cgnatNote(nbCgnatK)}`) : ''),
     asnAbuse: pts => hit('ASN 滥用密度高', pts * asnAbuseE, rep ? `约为全网平均的 ${rep.ratio} 倍` : ''),
     bots: pts => hit('人机流量：机器占比高', pts * botE, botText),
     webrtc: pts => hit('WebRTC 泄漏', pts * leakE, webrtc?.leakIPs?.join('、') || ''),
@@ -789,7 +852,7 @@ export function score(evidence) {
       const k = captchaPassed ? 0.4 : 1;
       s.anon(33 * k); s.hosting(20 * k); s.risk(0.35 * k); s.abuse(25 * k);
       hit('黑名单收录', Math.min(20, 10 * abuseListed.length + 3 * mailListed.length) * k, dnsblListed.map(item => item.name).join('、'));
-      s.neighbours(20 * k); s.asnAbuse(12 * k); s.shared(10 * k);
+      s.neighbours(20 * k); s.asnAbuse(12 * k); s.shared(10 * k, false);
       s.bots(10 * k);
       s.turnstile(25, 45); s.recaptcha(50);
       s.tor(60, 10, 'Tor 出口几乎每次都要验证');

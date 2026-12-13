@@ -87,6 +87,27 @@ const SPLIT = {
   browser: { zone: 'Asia/Shanghai', languages: ['zh-CN', 'zh'] },
 };
 
+// A phone on a mobile carrier: carrier-grade NAT puts many subscribers behind one address, so Proxycheck counts many
+// devices, the pool's /24 has reported neighbours and an old botnet report names the address, while no database calls it
+// a proxy. GetIPIntel's high proxy probability is the kind of raw score the calibration reads as a challenge, not a block.
+const MOBILE = {
+  ...HOME,
+  asn: 64530, asName: 'EXAMPLE-MOBILE', org: 'Example Mobile Inc.', domain: 'mobile.example',
+  usage: 'mobile', company: 'isp', connection: 'Cellular',
+  risk: 12, seen: { sharers: 16, lookers: 20, lookups: 44 },
+  flags: { ...HOME.flags, mobile: true },
+  hostname: ip => `mob-${ip.replace(/[.:]/g, '-')}.mobile.example`,
+  extras: {
+    ...HOME.extras,
+    proxycheck: { devices: { address: 60, subnet: 420 } },
+    abuseipdb: { risk: 0, reports: 0, block: { prefix: '203.0.113.0/24', reported: 12, maxScore: 40 } },
+    ipqs: { ...HOME.extras.ipqs, risk: 40, connectionType: 'Mobile' },
+    scamalytics: { risk: 15, riskLabel: 'low' },
+    getipintel: { probability: 0.92, risk: 92 },
+  },
+  otx: [{ name: 'Example IoT botnet scanners', days: 520 }],
+};
+
 // ---------- scenarios ----------
 // Each has its own address because answers are cached in localStorage per IP. A fault is an HTTP status, 'network'
 // (the browser gets no response), 'html' (200 but not JSON) or 'hang' (no answer until the caller's own timeout).
@@ -95,6 +116,7 @@ const SCENARIOS = {
   clean: { label: '干净家宽', ip: '203.0.113.10', net: HOME },
   datacenter: { label: '机房加代理', ip: '198.51.100.20', v6: '2001:db8::20', net: CLOUD, vpnDetectionFlags: { is_vpn: true, is_tor: false, is_relay: false, is_bogon: false } },
   split: { label: '国内外分流', ip: '203.0.113.60', domestic: '192.0.2.99', net: SPLIT },
+  mobile: { label: '移动网络（CGNAT）', ip: '203.0.113.80', net: MOBILE },
   // Rule-based routing per site, set up from mainland China: AI services and Netflix leave through their own nodes,
   // and the rules miss api.openai.com, which falls through to a Hong Kong node. WebRTC goes around the proxy.
   routes: {
@@ -145,7 +167,7 @@ function routes({ ip: self, v6, domestic, net, vpnDetectionFlags, exits = {} }) 
     `City ${net.city}`, `State ${net.region}`, `Location ${net.city}, ${net.region}, ${net.country}`, `Timezone ${net.tz}`, `Range ${prefixOf(ip)}`,
     ...[['VPN', f.vpn], ['Proxy', f.proxy], ['Tor', f.tor], ['Relay', f.relay], ['Hosting', f.hosting], ['Residential Proxy', false]].map(([name, on]) => `${name} ${on ? 'Detected' : 'Not detected'}`),
   ].join('\n');
-  const typeWord = { residential: '家宽', hosting: '机房' }[net.usage];
+  const typeWord = { residential: '家宽', hosting: '机房', mobile: '移动网络' }[net.usage];
   const pages = {
     ipinfo: ip => ({ ip, time: Date.now(), text: ipinfoText(ip) }),
     ipsuper: ip => ({
@@ -169,7 +191,7 @@ function routes({ ip: self, v6, domestic, net, vpnDetectionFlags, exits = {} }) 
   const relay = ip => ({
     ip, version: 'fixture', classification: net.usage, confidence: 0.9, evidence: ['手写 fixture'], asn: { number: net.asn, name: net.org, network: prefixOf(ip).split('/')[0], cidr: Number(prefixOf(ip).split('/')[1]) },
     rdns: { hostname: net.hostname(ip) },
-    signals: { proxy: f.proxy, tor: f.tor, bogon: false, vpnasn: f.vpn, goodvpn: false, hosting: f.hosting, cloud: f.hosting, mobileasn: false, spamhaus: false, sfs_listed: net.sfs.appears > 0, ic3_listed: false },
+    signals: { proxy: f.proxy, tor: f.tor, bogon: false, vpnasn: f.vpn, goodvpn: false, hosting: f.hosting, cloud: f.hosting, mobileasn: f.mobile, spamhaus: false, sfs_listed: net.sfs.appears > 0, ic3_listed: false },
   });
   const rdapEntities = [
     { roles: ['registrant'], vcardArray: ['vcard', [['fn', {}, 'text', net.org], ['kind', {}, 'text', 'org'], ['adr', { label: `1 Example Way\n${net.city}\n${net.country}` }, 'text', []]]] },
@@ -214,13 +236,13 @@ function routes({ ip: self, v6, domestic, net, vpnDetectionFlags, exits = {} }) 
 
     // Geolocation and type databases queried directly.
     [/^https:\/\/ip\.net\.coffee\/api\/ip\/lookup\/(.+)$/, ([, ip]) => ({
-      ip: decode(ip), company_type: net.asnType, is_datacenter: f.hosting, is_mobile: false, isResidential: net.usage === 'residential',
+      ip: decode(ip), company_type: net.asnType, is_datacenter: f.hosting, is_mobile: f.mobile, isResidential: net.usage === 'residential',
       geo_sources: [{ src: 'maxmind', city: net.city, country_code: net.country, registered_country_code: net.country }, { src: 'ipinfo', city: net.city, country_code: net.country, registered_country_code: net.country }],
     })],
     [/^https:\/\/api\.ipquery\.io\/([^?]+)/, ([, ip]) => ({
       ip: decode(ip), isp: { asn: `AS${net.asn}`, org: net.org, isp: net.org },
       location: { country_code: net.country, state: net.region, city: net.city, latitude: net.lat, longitude: net.lon, timezone: net.tz },
-      risk: { is_vpn: f.vpn, is_proxy: f.proxy, is_tor: f.tor, is_datacenter: f.hosting, is_mobile: false, risk_score: net.risk },
+      risk: { is_vpn: f.vpn, is_proxy: f.proxy, is_tor: f.tor, is_datacenter: f.hosting, is_mobile: f.mobile, risk_score: net.risk },
     })],
     [/^https:\/\/api\.vpndetection\.io\/([^/?]+)$/, ([, target]) => {
       const ip = decode(target);
@@ -251,7 +273,7 @@ function routes({ ip: self, v6, domestic, net, vpnDetectionFlags, exits = {} }) 
     [/^https:\/\/json\.geoiplookup\.io\/(.+)$/, ([, ip]) => ({ success: true, ip: decode(ip), country_code: net.country, region: net.region, city: net.city, latitude: net.lat, longitude: net.lon, timezone_name: net.tz, asn_number: net.asn, org: net.org, isp: net.org, hostname: net.hostname(decode(ip)), connection_type: net.connection })],
     [/^https:\/\/api\.techniknews\.net\/ipgeo\/(.+)$/, ([, ip]) => ({
       status: 'success', ip: decode(ip), countryCode: net.country, regionName: net.region, city: net.city, lat: net.lat, lon: net.lon, timezone: net.tz,
-      as: `AS${net.asn} ${net.org}`, org: net.org, isp: net.org, proxy: f.proxy, hosting: f.hosting, mobile: false, reverse: net.hostname(decode(ip)), cached: false,
+      as: `AS${net.asn} ${net.org}`, org: net.org, isp: net.org, proxy: f.proxy, hosting: f.hosting, mobile: f.mobile, reverse: net.hostname(decode(ip)), cached: false,
     })],
     [/^https:\/\/blackbox\.ipinfo\.app\/api\/v3beta\/(.+)$/, ([, ip]) => relay(decode(ip))],
     [/^https:\/\/atlas\.ipinfo\.app\/api\/v2\/ip\/(.+)$/, ([, ip]) => ({
@@ -286,7 +308,11 @@ function routes({ ip: self, v6, domestic, net, vpnDetectionFlags, exits = {} }) 
     [/^https:\/\/www\.peeringdb\.com\/api\/net\?asn=/, () => ({ data: [{ name: net.org, info_type: net.peering, info_types: [net.peering], info_traffic: '10-20Gbps', info_ratio: 'Balanced', info_scope: 'Regional', website: `https://${net.domain}/`, created: net.registered }] })],
 
     // Threat feeds.
-    [/^https:\/\/otx\.alienvault\.com\//, () => ({ pulse_info: { count: net.otx.length, pulses: net.otx.map(name => ({ name })) }, validation: [], false_positive: [] })],
+    // A pulse is a name (updated recently) or { name, days } for a report last updated that many days ago.
+    [/^https:\/\/otx\.alienvault\.com\//, () => ({
+      pulse_info: { count: net.otx.length, pulses: net.otx.map((pulse, i) => (typeof pulse === 'string' ? { name: pulse, modified: daysAgo(3 + 20 * i) } : { name: pulse.name, modified: daysAgo(pulse.days) })) },
+      validation: [], false_positive: [],
+    })],
     [/^https:\/\/internetdb\.shodan\.io\//, () => net.shodan || status(404, { detail: 'No information available' })],
     [/^https:\/\/api\.stopforumspam\.org\//, () => ({ success: 1, ip: net.sfs })],
     [/^https:\/\/netapi\.com\/api-json\/\?method=compromised-check&value=([^&]+)/, ([, value]) => {

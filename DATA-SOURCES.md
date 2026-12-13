@@ -64,6 +64,12 @@
 
 [ping0](https://ping0.cc/ip/faq) 的共享人数是过去 12 个月独立用户的估算，FAQ 没有披露具体数据来源，[API](https://ping0.cc/ip/api) 的返回字段里也没有这一项，所以本站只提供它的查询链接。
 
+## AlienVault OTX 报告时间
+
+[OTX](https://otx.alienvault.com/api) 的 `/api/v1/indicators/{IPv4|IPv6}/{IP}/general` 在 `pulse_info.pulses` 里给出每份报告的 `created` 和 `modified`。2026-12-13 实际请求：一个 Tor 出口返回 50 份报告（`count` 也是 50），按 `modified` 从新到旧排列；另一个只有 3 份报告的地址，最近一次更新在 2024 年。
+
+接口不给单个指标加入报告的时间。本站取所有报告里最近一次 `modified` 的日期：报告的更新时间不早于其中任何指标，所以只有连最近一次更新都很旧时，评分才按旧报告减轻，见 [SCORING.md](SCORING.md)。没有日期时按全额计。
+
 ## 来源网页补全
 
 按 2026-11-05 的用户请求，对字段不足的来源增加单目标网页读取：IPHub、IPQualityScore、IPData、IPRegistry、DB-IP、Scamalytics、ipapi.is、IPQuery、Blackbox。固定目标地址、有限等待，成功和失败均逐源展示。遇到人机校验时停止读取并保留原因；网页未显示的字段保持未知，接口已提供的字段优先。
