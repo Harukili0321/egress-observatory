@@ -492,8 +492,14 @@ export const SOURCES = [
       const validation = (data.validation || []).map(item => text(item?.source || item?.name)).filter(Boolean);
       // Whitelisted / false-positive indicators are reported but never counted against the IP.
       const benign = (data.false_positive || []).length > 0 || validation.some(name => /whitelist|alexa|majestic|akamai|false/i.test(name));
+      // OTX lists pulses newest update first. A pulse's last update is no older than the entries in it, so the score can
+      // only read reports as stale when even the latest update is old; without dates the age stays unknown.
+      // Only the day is kept: OTX writes microseconds, which not every browser's Date.parse reads.
+      const updated = pulses.map(pulse => /^\d{4}-\d{2}-\d{2}/.exec(text(pulse?.modified) || text(pulse?.created) || '')?.[0])
+        .filter(day => day && Number.isFinite(Date.parse(day)));
       return {
         pulses: num(data.pulse_info?.count) || 0, pulseNames: pulses.map(pulse => text(pulse?.name)).filter(Boolean).slice(0, 4), validation, benign,
+        lastPulse: updated.length ? updated.reduce((a, b) => (b > a ? b : a)) : null,
         flags: flags({ tor: validation.some(name => /tor/i.test(name)) || null }), geoVote: false,
       };
     },
