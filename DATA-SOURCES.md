@@ -103,13 +103,12 @@ IPOK 补充覆盖其已返回的 IPHub、vpnapi.io、Scamalytics、IPQS、ip-api
   - `radar.cloudflare.com/ip/<IP>` 可以查任意地址，但只展示地理位置、所属 AS 和近 7 天的公开 URL 扫描，没有针对这个 IP 的风险信号。
   - 本机出口的 Cloudflare 视角已由 Radar 的连接测试接口（`check-perf`）读取，ASN 的机器流量占比经后端 Radar 接口获取。
 
-**可接入，待实现**：
+**可接入**（插件读取由单独的改动实现）：
 
 - **CrowdSec CTI**：
-  - `app.crowdsec.net/cti/<IP>` 未登录也能打开，结果直接渲染在页面上。未登录额度为每 24 小时 10 次、每小时 5 次，登录后提高。
+  - `app.crowdsec.net/cti/<IP>` 未登录也能打开，结果显示在页面上。未登录额度为每 24 小时 10 次、每小时 5 次，登录后提高。
   - 页面字段有：社区置信度、首次与最近出现时间、Known For（行为）、MITRE 技术、IP 段、反向 DNS、分类、所在的屏蔽列表、被攻击国家和攻击详情。
-  - 没有记录时，页面写明社区从未上报这个 IP，可以作为明确的“未上报”。
-  - 接入需要新增解析器和站点权限，并在装好插件的浏览器里从 Egress 页面实测。
+  - Activity 区的 “The CrowdSec community has never reported this IP” 不能单独作为“未上报”的依据：有旧攻击记录的地址也显示这句。是否未上报要看页面取回的记录。
 - **IPPure**：
   - 没有按 IP 查询的结果页，但提供只查调用者自己的公开接口 `my.ippure.com/v1/info`（官方标注为测试阶段）。它返回风险系数 `fraudScore`、是否住宅 `isResidential` 和是否广播 `isBroadcast`。
   - 响应没有 CORS 头，网页不能直接调用。
