@@ -217,6 +217,58 @@ export function extractProviderPage(provider, ip, raw = null, returnError = fals
       data.asn = Number(String(after('ASN') || '').replace(/^AS/i, '')) || null; data.org = clean(after('Organization') || after('AS Name'));
       data.geoVote = false;
     }
+  } else if (provider === 'crowdsec' && !raw) {
+    // The CTI page fetches its record after loading and shows an empty "Unknown IP" sheet until that answer renders.
+    // A never-reported address also reads "Unknown IP", so the answer's status and the country / AS it brings tell
+    // the two apart. Signed-in visitors get the record through their console session, which leaves no such status.
+    const answer = performance.getEntriesByType('resource').filter(entry => {
+      try {
+        const url = new URL(entry.name);
+        return entry.responseEnd > 0 && url.hostname === 'cti-public.api.crowdsec.net' && url.pathname.startsWith('/v2/ip/') && decodeURIComponent(url.pathname.slice(7)).toLowerCase() === ip.toLowerCase();
+      } catch { return false; }
+    }).at(-1);
+    const status = answer?.responseStatus || null;
+    if (status === 429) throw Error('HTTP 429：CrowdSec 未登录查询额度已用完（每小时 5 次、每 24 小时 10 次），未当作干净结果');
+    if (document.querySelector('[data-testid=cti-quota-reached-modal]')) throw Error('来源拒绝查询：CrowdSec 查询额度已用完，未当作干净结果');
+    const shown = document.querySelector('[data-testid=cti-summary-ip]')?.innerText.trim().toLowerCase();
+    const reputation = /^(malicious|suspicious|known|benign|safe|unknown) ip$/i.exec(document.querySelector('[data-testid=cti-summary-status]')?.innerText.trim() || '')?.[1].toLowerCase();
+    if (shown !== ip.toLowerCase() || !reputation) throw Error('CrowdSec 页面尚未返回目标记录');
+    const sheet = document.querySelector('[data-testid=cti-summary-card]');
+    const item = label => [...(sheet?.querySelectorAll('li') || [])].find(li => li.textContent.trim().startsWith(label));
+    const leaves = node => [...(node?.querySelectorAll('*') || [])].filter(n => !n.children.length).map(n => n.textContent.trim()).filter(Boolean);
+    // "Known For" lists behaviors and then CVE numbers; "Nothing special" is its empty state.
+    const knownFor = [...(sheet?.querySelectorAll('span') || [])].find(n => n.textContent.trim() === 'Known For:');
+    const behaviors = leaves(knownFor?.parentElement).filter(text => !['Known For:','Nothing special'].includes(text) && !/^CVE-\d{4}-\d+$/i.test(text));
+    const classes = [...document.querySelectorAll('[data-testid=cti-classifications-section] h3')].map(n => n.textContent.trim()).filter(Boolean);
+    const firstSeen = /^First Seen\s*:\s*(.*)$/s.exec(item('First Seen')?.textContent.trim() || '')?.[1].trim();
+    const country = [...(item('Location')?.querySelectorAll('span') || [])].map(n => n.textContent.trim()).find(text => /^[A-Z]{2}$/.test(text)) || null;
+    const lines = document.querySelector('[data-testid=cti-extended-summary]')?.innerText.split('\n').map(line => line.trim()).filter(Boolean) || [];
+    const org = lines.includes('AS:') ? clean(lines[lines.indexOf('AS:') + 1]) : null;
+    if (reputation === 'unknown' && !behaviors.length && !classes.length && (!firstSeen || /^unknown$/i.test(firstSeen))) {
+      // The page's own "never reported" line only means no recent activity, so it is not used. A 404, or a record
+      // that arrived (the placeholder has no country or AS) with no history, behaviors or classifications, is
+      // "never reported"; an answer that left nothing on the page stays unknown.
+      if (!status || status === 200 && !country && !org && performance.now() - answer.responseEnd < 5000) throw Error('CrowdSec 页面尚未返回目标记录');
+      if (status !== 404 && !(status === 200 && (country || org))) throw Error(status === 200 ? 'CrowdSec 接口已应答，页面未显示该 IP 的记录' : 'HTTP ' + status + '：CrowdSec 查询接口未返回记录');
+      returned = ip;
+      data.reputation = 'unknown';
+      data.flags.abuser = false;
+    } else {
+      returned = ip;
+      data.reputation = reputation;
+      // Known means reported without a settled threat level, so it stays unknown here.
+      if (['malicious','suspicious'].includes(reputation)) data.flags.abuser = true;
+      if (['safe','benign'].includes(reputation)) data.flags.abuser = false;
+      if (behaviors.length) data.behaviors = behaviors.slice(0, 6);
+      if (classes.length) data.classifications = classes.slice(0, 6);
+      // Only a TOR classification adds a positive: CrowdSec's source weight counts as a direct sighting. VPN and proxy
+      // classifications, such as the AI "VPN or Proxy" label, are inferred from community signals, so they are shown
+      // but not voted.
+      if (classes.some(text => /\btor\b/i.test(text))) data.flags.tor = true;
+    }
+    data.country = country;
+    data.org = org;
+    data.geoVote = false;
   } else if (provider === 'ippure' && raw) {
     // my.ippure.com/v1/info answers for whichever exit carried the request, so only an exact match describes the target.
     const canon = value => { const text = String(value ?? '').trim().toLowerCase(); if (!text.includes(':')) return text; try { return new URL('http://[' + text + ']/').hostname.slice(1, -1); } catch { return text; } };

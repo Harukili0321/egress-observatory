@@ -140,7 +140,7 @@ IPOK 补充覆盖其已返回的 IPHub、vpnapi.io、Scamalytics、IPQS、ip-api
 - **CrowdSec CTI**：
   - `app.crowdsec.net/cti/<IP>` 未登录也能打开，结果显示在页面上。未登录额度为每 24 小时 10 次、每小时 5 次，登录后提高。
   - 页面字段有：社区置信度、首次与最近出现时间、Known For（行为）、MITRE 技术、IP 段、反向 DNS、分类、所在的屏蔽列表、被攻击国家和攻击详情。
-  - Activity 区的 “The CrowdSec community has never reported this IP” 不能单独作为“未上报”的依据：有旧攻击记录的地址也显示这句。是否未上报要看页面取回的记录。
+  - Activity 区的 “The CrowdSec community has never reported this IP” 不能单独作为“未上报”的依据：有旧攻击记录的地址也显示这句。是否未上报要看页面取回的记录，读取规则见下文“CrowdSec CTI 结果页（插件）”。
 - **IPPure**：
   - 没有按 IP 查询的结果页，但提供只查调用者自己的公开接口 `my.ippure.com/v1/info`（官方标注为测试阶段）。它返回风险系数 `fraudScore`、是否住宅 `isResidential` 和是否广播 `isBroadcast`。
   - 响应没有 CORS 头，网页不能直接调用。
@@ -151,3 +151,20 @@ IPOK 补充覆盖其已返回的 IPHub、vpnapi.io、Scamalytics、IPQS、ip-api
 目标查询响应（`https://ip.net.coffee/api/ip/lookup/<IP>`）的 `geo_sources` 为地理观察。抽样查询返回 g1、g2、g3、g7；[页面脚本](https://ip.net.coffee/ip/ip-page.js?v=20260910d)按 g1、g7、g3、g2 排序。公开响应和显示逻辑没有给出这些代码与具体厂商的对应关系。company_type、isResidential、is_datacenter 是顶层汇总字段，没有逐库标签。本站保留各来源代号，只在旁证区展示，不参与数据库类型或定位投票。[官方卡片说明](https://card.net.coffee/)披露的资料包括 BGP、反向 DNS、WHOIS 和历史滥用记录。
 
 本机查询服务支持在授权范围内按单个目标读取 IPinfo 详情页。结果仅回到发起查询的页面，网页与接口按 IPinfo 同库合并。
+
+## CrowdSec CTI 结果页（插件）
+
+2026-12-13 在真实 Chrome 中未登录打开 `https://app.crowdsec.net/cti/<IP>`，核对了三类地址：Tor 出口（Malicious）、只有旧攻击记录的地址（Known）和没有任何上报的家宽地址（Unknown）。页面加载完成后才向 CrowdSec 的公开 CTI 接口取回记录，取回之前显示一张空白卡片：Unknown IP，位置、AS 和出现时间都是 Unknown。没有任何上报的地址同样显示 Unknown IP，但接口返回 200，卡片上有国家和 AS。插件因此结合页面自身那次请求的状态和卡片内容判断：
+
+- **社区未上报**：接口返回 200，卡片为 Unknown IP，没有首次出现时间、行为和分类，但已显示国家或 AS；或者接口返回 404。插件记为信誉 `unknown`，滥用标记为明确的否。接口返回 200 但卡片上既没有国家也没有 AS 时无法区分，查询详情显示读取失败，来源保持未知。Activity 区的 “The CrowdSec community has never reported this IP” 只表示近期没有活动曲线，有旧攻击记录的 Known 地址也显示这句，不作为判断依据。404 只在页面代码中见到，尚未实际观察。
+- **429**：未登录额度用尽（每小时 5 次、每 24 小时 10 次，登录后提高），页面弹出 “You've reached your free quota”。查询详情显示“限流”和这条原因，来源保持未知，不当作干净。
+- **有记录**：读取目标 IP 与页面一致的记录。
+  - 信誉标签（Malicious / Suspicious / Known / Benign / Safe / Unknown IP）写入 `reputation`。Malicious 与 Suspicious 记为滥用；Safe（正规服务）与 Benign（无威胁）记为明确的否；Known 按 CrowdSec 的说明是“有上报，但还不能确定威胁程度”，滥用保持未知。
+  - Known For 里的行为（去掉 CVE 编号，最多 6 项）写入 `behaviors`。信誉为恶意或可疑时，评分说明列出这些行为。
+  - 分类标题（最多 6 项）写入 `classifications`，在查询详情中展示。只有含 TOR 的分类记为 Tor 阳性。CrowdSec 的权重按直接观测计入，而 VPN 和代理分类（例如 CrowdSec AI 的 “VPN or Proxy”）是根据社区信号推断的，所以只展示、不参与 VPN 和代理投票。没有分类不算否定。
+  - Location 的国家代码与 AS 名称只展示，不参与定位投票（未上报的地址也读取）。
+  - 页面没有 0–100 的综合分，风险分保持未知。Crowd Confidence、首次与最近出现时间（只有相对时间）、MITRE 技术、所在屏蔽列表、被攻击国家和攻击详情暂不读取。
+
+网站接口已用 key 返回 CrowdSec 结果时，插件跳过这个页面，不消耗访客额度。网页与接口的结果按同一个 CrowdSec 来源合并，只计一份权重。服务器端的网页查询不读取 CrowdSec，避免所有访客共用服务器出口的额度。
+
+登录 CrowdSec 的浏览器改由控制台会话取回记录，额度更高，但页面不再请求公开接口。这时有上报的地址照常读取；没有上报的地址无法确认，查询详情显示读取失败，不会记为“未上报”。登录状态尚未实际观察。

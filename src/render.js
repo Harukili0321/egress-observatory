@@ -854,6 +854,9 @@ export function renderBreakdown(run, result) {
 const TYPE_SOURCES = ['ipinfo', 'ip2location', 'ipregistry', 'ipapi', 'ipapimirror', 'ipdata', 'abuseipdb', 'dbip', 'proxycheck', 'ipqs', 'ipapiis', 'iplocate', 'geoiplookup', 'iphub', 'ipquery', 'blackbox'];
 const GIVES_COMPANY = new Set(['ipinfo', 'ip2location', 'ipregistry', 'ipdata', 'ipapiis', 'iplocate', 'netcoffee']);
 const UT_LABEL = { residential: '家宽', mobile: '移动', business: '商业', hosting: '机房', education: '教育', government: '政府' };
+/** CrowdSec reputations. Known: reported, threat level not settled. No reports at all reads as unknown with an explicit "not an abuser". */
+const CROWDSEC_LABEL = { malicious: '恶意', suspicious: '可疑', known: '有上报，未定级', benign: '良性', safe: '正规服务', unknown: '信誉未知' };
+const crowdsecUnreported = d => d.reputation === 'unknown' && d.flags?.abuser === false;
 const UT_TIP = {
   residential: '运营商给家庭 / 个人用户的接入地址', mobile: '移动网络（多为运营商 NAT 共享出口）', business: '企业专线或商业宽带',
   hosting: '数据中心、云服务器、CDN 或传输网', education: '学校与科研网络', government: '政府或军方网络',
@@ -934,7 +937,10 @@ function lookupDetail(row) {
   const labels={vpn:'VPN',proxy:'代理',tor:'Tor',hosting:'机房',relay:'中继',abuser:'滥用',crawler:'爬虫',mobile:'移动',bogon:'Bogon'};
   for(const [key,value] of Object.entries(d.flags || {}))if(typeof value==='boolean')parts.push(`${labels[key] || key}${value?'检出':'未检出'}`);
   if(d.asnType)parts.push('ASN：'+d.asnType);
-  if(!d.usageType && !d.companyType)parts.push('未提供类型');
+  if(d.reputation)parts.push(crowdsecUnreported(d) ? '社区未上报' : '信誉：'+(CROWDSEC_LABEL[d.reputation] || d.reputation));
+  if(d.behaviors?.length)parts.push('行为：'+d.behaviors.slice(0,3).join('、'));
+  if(d.classifications?.length)parts.push('分类：'+d.classifications.slice(0,3).join('、'));
+  if(!d.usageType && !d.companyType && !d.reputation)parts.push('未提供类型');
   if(row.cached)parts.push('10 分钟内缓存');
   return parts.join(' · ');
 }
@@ -1008,6 +1014,7 @@ function sourceValue(id, d) {
     case 'greynoise': return d.classification === 'unseen' || d.noise === false ? '未观测到扫描' : [({ benign: '良性扫描', malicious: '恶意扫描', suspicious: '可疑扫描', unknown: '扫描' })[d.classification] || d.classification, d.actor].filter(Boolean).join(' · ') || '—';
     case 'onionoo': return d.flags.tor ? 'Tor 出口' : d.torRelay ? 'Tor 中继（非出口）' : '不在 Tor 列表';
     case 'ptr': return d.hostname || '无 PTR';
+    case 'crowdsec': return crowdsecUnreported(d) ? '社区未上报' : [CROWDSEC_LABEL[d.reputation] || d.reputation, typeof d.risk === 'number' ? `风险 ${d.risk}` : '', ...(d.behaviors || []).slice(0, 2)].filter(Boolean).join(' · ') || '—';
     case 'blackbox': {
       const category = ({ hosting: '机房', residential: '家宽', mobile: '移动', business: '商业', vpn: 'VPN', tor: 'Tor', privacy_relay: '隐私中继', bogon: '保留地址', unknown: '类型未知' })[d.classification] || '类型未知';
       return `${category} · Beta${d.spamhausListed === true ? ' · Spamhaus 标记' : ''}`;
@@ -1067,6 +1074,12 @@ function sourceTone(id, d, run) {
       if (d.vulns?.length) return tone('warn', 'CVE');
       return d.ports?.length ? tone('info', '开放端口') : tone('good', '无开放端口');
     }
+    case 'crowdsec':
+      if (crowdsecUnreported(d)) return tone('good', '未上报');
+      if (f.tor || f.vpn || f.proxy || f.abuser) break;
+      if (d.reputation === 'safe' || d.reputation === 'benign') return tone('good', CROWDSEC_LABEL[d.reputation]);
+      if (d.reputation === 'known') return tone('warn', '有上报');
+      break;
     case 'ripeprefix': return d.announced ? tone('info') : tone('warn', '未宣告');
     case 'rdap': case 'riperir': case 'ipguide': case 'netatlas': return tone('info');
     // Side evidence: IPPure's own verdict, in its own bands, on its card only; it never votes or moves the score.
