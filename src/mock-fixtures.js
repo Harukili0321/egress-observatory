@@ -31,7 +31,7 @@ const HOME = {
     scamalytics: { risk: 8, riskLabel: 'low' },
     getipintel: { probability: 0.01, risk: 1 },
   },
-  otx: [], sfs: { appears: 0, frequency: 0 }, shodan: null, dnsbl: {}, lists: null,
+  otx: [], sfs: { appears: 0, frequency: 0 }, netapi: null, shodan: null, dnsbl: {}, lists: null,
   resolver: { ip: '192.0.2.53', country: 'US', asn: 'AS64500 Example Broadband', geo: 'US - Example Broadband' },
   tcp: { avg_score_os_class: { Windows: 0.93, Linux: 0.21 }, perfect_score: 0.93, os_mismatch: false, relay: { ua_os: 'Windows', flagged: false, probability: 0.02 } },
   browser: { zone: 'America/Los_Angeles', languages: ['en-US', 'en'] },
@@ -57,6 +57,7 @@ const CLOUD = {
   },
   otx: ['Example scanner campaign', 'Example open proxy feed', 'Example brute force feed'],
   sfs: { appears: 12, frequency: 5, confidence: 62, lastseen: daysAgo(3) },
+  netapi: { now: true, first: daysAgo(20).slice(0, 10), last: daysAgo(1).replace('T', ' ').slice(0, 19) + ' UTC', reason: 'NetAPI network sensors: brute force' },
   shodan: { ports: [22, 443, 1080, 3128], tags: ['proxy', 'cloud'], vulns: [], hostnames: ['vps.cloud.example'] },
   dnsbl: { 'bl.spamcop.net': '127.0.0.2', 'dnsbl.dronebl.org': '127.0.0.9', 'rbl.interserver.net': '127.0.0.2' },
   lists: /blocklist_de|greensnow|socks_proxy|sslproxies|datacenter\/ipv4/,
@@ -117,7 +118,7 @@ const SCENARIOS = {
   ratelimit: {
     label: '限流（429）', ip: '203.0.113.40', net: HOME,
     // The local lookup service is down here too, so page lookups reach the rate-limited API route.
-    faults: [[/^api:\/v1\//, 429], [/:4188\/lookup\//, 'network'], [/^https:\/\/(?:ipapi\.co|ipwho\.is|www\.iplocate\.io|ipok\.io|api\.ipquery\.io|api\.vpndetection\.io|ipinfo\.io)\//, 429]],
+    faults: [[/^api:\/v1\//, 429], [/:4188\/lookup\//, 'network'], [/^https:\/\/(?:ipapi\.co|ipwho\.is|www\.iplocate\.io|ipok\.io|api\.ipquery\.io|api\.vpndetection\.io|netapi\.com|ipinfo\.io)\//, 429]],
   },
   timeout: {
     label: '来源超时', ip: '203.0.113.50', net: HOME,
@@ -288,6 +289,14 @@ function routes({ ip: self, v6, domestic, net, vpnDetectionFlags, exits = {} }) 
     [/^https:\/\/otx\.alienvault\.com\//, () => ({ pulse_info: { count: net.otx.length, pulses: net.otx.map(name => ({ name })) }, validation: [], false_positive: [] })],
     [/^https:\/\/internetdb\.shodan\.io\//, () => net.shodan || status(404, { detail: 'No information available' })],
     [/^https:\/\/api\.stopforumspam\.org\//, () => ({ success: 1, ip: net.sfs })],
+    [/^https:\/\/netapi\.com\/api-json\/\?method=compromised-check&value=([^&]+)/, ([, value]) => {
+      const hit = net.netapi;
+      return {
+        value: decode(value), type: 'ip', listed_now: Boolean(hit?.now), listed_ever: Boolean(hit), matched_value: hit ? decode(value) : null,
+        first_seen: hit?.first || null, last_seen: hit?.last || null, block_reason: hit?.reason || null, threat_type: null, registrar: null,
+        note: hit?.now ? 'Seen in the compromised feed within the last 48 hours.' : hit ? 'Attacked our sensors within the last 30 days but not in the last 48 hours.' : 'Not in the compromised IP feed (live list or the last 30 days).',
+      };
+    }],
     [/^https:\/\/onionoo\.torproject\.org\//, () => ({ relays: [] })],
     [/^https:\/\/(?:dns\.google\/resolve|cloudflare-dns\.com\/dns-query)\?name=([^&]+)&type=(A|PTR)/, ([, name, type]) => {
       if (type === 'PTR') return { Status: 0, Answer: [{ type: 12, data: `${net.hostname(self)}.` }] };
