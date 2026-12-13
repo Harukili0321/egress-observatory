@@ -909,6 +909,7 @@ function lookupLabel(row) {
   if (row.status === 'pending') return '查询中';
   if (row.status === 'ok') return '已读取';
   const reason = row.error || row.message || '';
+  if (/出口与目标不同/.test(reason)) return '出口不同';
   if (/停止|取消/.test(reason)) return '已停止';
   if (/额度|频率|限流|429/.test(reason)) return '限流';
   if (row.status === 'skip') return /未配置/.test(reason) ? '未配置' : '已跳过';
@@ -1014,6 +1015,7 @@ function sourceValue(id, d) {
     case 'netcoffee': return (d.geoSources || []).map(r => r.id+' '+(r.city || r.country || '未知')).join(' · ') || '聚合查询';
     case 'vpndetection': return [d.country, d.asn && `AS${d.asn}`, d.org, d.asnType && `ASN 类型 ${d.asnType}`, d.prefix, d.tz, d.flags?.bogon === true && '保留地址'].filter(Boolean).join(' · ');
     case 'netatlas': return [d.asn ? `AS${d.asn}` : '', d.prefix, d.city ? `${d.locationDatabase ? 'DB-IP' : '位置'} ${d.city}` : ''].filter(Boolean).join(' · ');
+    case 'ippure': return [d.country, Number.isFinite(d.sideRiskScore) ? `系数 ${d.sideRiskScore}（${ippureBand(d.sideRiskScore)}）` : '', d.aggregateUsageType ? (d.aggregateUsageType === 'residential' ? '住宅' : '机房') : '', typeof d.sideBroadcast === 'boolean' ? (d.sideBroadcast ? '广播' : '原生') : ''].filter(Boolean).join(' · ');
     case 'ipapimirror': return [d.country, d.usageType ? UT_LABEL[d.usageType] : '', '公开接口补充', d.cached ? '来源缓存' : ''].filter(Boolean).join(' · ');
     default: {
       const tags = Object.entries(d.flags || {}).filter(([, value]) => value === true).map(([key]) => key.toUpperCase());
@@ -1032,6 +1034,9 @@ const tone = (level, label = '') => ({ level, label });
  * One source's own verdict, never the overall score: bad (anonymous, abusive, high risk), warn (datacenter, medium risk,
  * scanning), good (clean), info (location or registry only). Risk follows the score's action scale: ≥ 50 bad, ≥ 25 warn.
  */
+/** IPPure's own label for its 系数, in the bands ippure.com draws (each band includes its upper end). */
+const ippureBand = score => ['极度纯净', '纯净', '中性', '轻度风险', '中度风险', '极度风险'][[15, 25, 40, 50, 70].filter(end => score > end).length];
+
 function sourceTone(id, d, run) {
   const f = d.flags || {};
   const consensus = run.result?.summary?.country;
@@ -1064,6 +1069,16 @@ function sourceTone(id, d, run) {
     }
     case 'ripeprefix': return d.announced ? tone('info') : tone('warn', '未宣告');
     case 'rdap': case 'riperir': case 'ipguide': case 'netatlas': return tone('info');
+    // Side evidence: IPPure's own verdict, in its own bands, on its card only; it never votes or moves the score.
+    case 'ippure': {
+      const score = d.sideRiskScore;
+      if (score > 40) return tone(score > 70 ? 'bad' : 'warn', ippureBand(score));
+      if (d.aggregateUsageType === 'hosting') return tone('warn', '机房');
+      if (d.sideBroadcast === true) return tone('warn', '广播');
+      if (score > 25) return tone('info', ippureBand(score));
+      if (Number.isFinite(score)) return tone('good', ippureBand(score));
+      return d.aggregateUsageType === 'residential' ? tone('good', '住宅') : tone('info');
+    }
   }
   // On the same action scale as the score: a vendor's own number is first put through its published thresholds.
   const rawRisk = [d.risk, d.webRiskScore, d.webRiskPercent].find(Number.isFinite);

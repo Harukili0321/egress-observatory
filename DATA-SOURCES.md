@@ -26,6 +26,21 @@
 
 免 key 返回 `is_vpn`、`is_tor`、`is_relay`、`is_bogon`，以及国家、时区和 ASN（号码、名称、前缀、`asn.type`）。VPN、Tor 和中继分别以 0.8 权重投票，只有明确的布尔值计票；Bogon（保留地址）仅展示。来源卡和报告展示返回的国家、时区和 ASN 信息。这些字段不参与定位、网络归属或使用类型投票。
 
+## IPPure
+
+[官方接口说明](https://ippure.com/MyIP-Info-API.html)公开 `https://my.ippure.com/v1/info`，注明“该接口尚处在测试阶段，可能会有变动”。接口没有目标参数，只描述发起请求的出口；响应不带 CORS 头，网页不能直接读取。所以只由 `browser-helper`（v1.3.7 起）在 Egress 检测本机出口时，在用户自己的浏览器里请求（`credentials: 'omit'`，不带会话）；检测别人的 IP 时不请求。IPPure 没有按 IP 查询的结果页。
+
+2026-12-13 按官方说明核对的字段：`ip`、`asn`（数字）、`asOrganization`、`country` 与 `countryCode`、`region` 与 `regionCode`、`city`、`timezone`、`latitude` 与 `longitude`（字符串）、`postalCode`、`fraudScore`（0–100）、`isResidential`、`isBroadcast`、`userAgent`。本站不读取 `userAgent` 和邮编。同日从一个 IPv4 出口实际请求一次：HTTP 200、`application/json`，字段与类型同上（`asn`、`fraudScore` 为整数，`isResidential`、`isBroadcast` 为布尔值）；请求带 `Origin` 时响应也没有 `Access-Control-*` 头。IPv6 出口的响应尚未观察。
+
+返回的 `ip` 与目标一致才采用。不一致（按站点分流、IPv4 与 IPv6 走不同出口）时标为“浏览器当前出口与目标不同”，不回传 IPPure 看到的地址。`my.ippure.com` 同时有 A 和 AAAA 记录：双栈网络下浏览器可能经 IPv6 访问它，这时检测 IPv4 出口拿不到 IPPure 结果，查询详情注明“IPPure 经 IPv6 访问”。
+
+IPPure 是国内站点的自建库，上游未具名、方法未公开，只作旁证：来源卡“IPPure（旁证）”照常展示下列字段，权重为 0，不参与任何投票，也不改变扣分或加分（见 [SCORING.md](SCORING.md)）。
+
+- `fraudScore`：[FAQ](https://ippure.com/faq.html) 说明系数来自互联网风险数据库与蜜罐统计，随记录时间衰减，没有记录的 IP 按所在网段等信息推断；IPv6 地址不计算系数，所以检测 IPv6 出口时不展示。卡片附上 ippure.com 页面的档位名（0–15 极度纯净、15–25 纯净、25–40 中性、40–50 轻度风险、50–70 中度风险、70–100 极度风险，每档含上限）。
+- `isResidential`：只有住宅与非住宅两类，接口说明称为“是否机房 IP”，ippure.com 也把 business 类网络显示为机房。卡片显示住宅或机房。
+- `isBroadcast`：IPPure 按注册地与它的定位给出的原生 / 广播判定，只在卡片上显示，原生判断不列入。
+- 国家、城市、时区、坐标、ASN 与组织同样只展示。字段缺失时保持未知。
+
 ## NetAPI Nightwatch
 
 [官方接口说明](https://netapi.com/help/api/)公开 `https://netapi.com/api-json/?method=compromised-check&value={IP}`，无需 API key，由浏览器直接查询。数据来自 NetAPI 自己运营的蜜罐传感器，按 CC BY 4.0 发布，[列表页](https://netapi.com/compromised-ips/)每小时更新。
@@ -76,7 +91,7 @@
 
 IPHub 的 `block=0` 覆盖家宽和商业，只展示“家宽或商业”；`block=1` 覆盖代理、VPN 和机房，只展示该组合标签。两者均不推导单独的使用类型。IPQualityScore 只使用目标表格中的明确 VPN、PROXY、TOR 字段及明确风险分。Scamalytics 风险与匿名标记保持同库合并，地理字段不重复投票。
 
-用户可在多源类型区展开“从来源网页补全”，通过书签从自己的官方查询页回传当前目标字段，或粘贴报告 JSON；核对 IP 与 10 分钟有效期。IPPure 继续仅提供查询链接。
+用户可在多源类型区展开“从来源网页补全”，通过书签从自己的官方查询页回传当前目标字段，或粘贴报告 JSON；核对 IP 与 10 分钟有效期。IPPure 没有按 IP 查询的结果页，书签不支持它；检测本机出口时由插件读取它的本机接口，见上方 IPPure 一节。
 
 所有访客默认使用云端 Chromium 读取 IPSuper 的逐库类型、风险分和风险矩阵，并自动补缺；该路径无需插件。`browser-helper` 是当前 Chrome 会话的可选增强，由 Egress 查询入口触发，读取 IPHub、IPQualityScore 与 IPSuper 后关闭临时结果页。独立 Chromium 会话受人机校验限制时保留失败原因，当前 Chrome 的成功报告仍能自动补齐字段。IPHub 除 block 组合标签外，按网页明确的 `proxyType.proxy`、`tor`、`hosting`、`relay` 等字段参与对应投票；组合 block 标签不拆成 VPN 或代理标记。
 
