@@ -18,4 +18,5 @@ export const PAGE_PROVIDERS = {
   blackbox: {name:'Blackbox v3 beta',json:true,url:ip=>`https://blackbox.ipinfo.app/api/v3beta/${ip}`},
   scamalytics: {name:'Scamalytics',url:ip=>`https://scamalytics.com/ip/${ip}`},
   greynoise: {name:'GreyNoise',url:ip=>`https://viz.greynoise.io/ip/${ip}`},
+  crowdsec: {name:'CrowdSec CTI',url:ip=>`https://app.crowdsec.net/cti/${ip}`},
 };

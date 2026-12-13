@@ -176,7 +176,7 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   const only = Array.isArray(message.only) ? [...new Set(message.only.filter(id=>Object.hasOwn(SITES,id)))] : null;
   if (only && !only.length) { respond({error:'没有可重试的来源'}); return; }
   if (!only) for (const [id, job] of jobs) if (id.startsWith(sender.tab.id + ':')) cancel(job);
-  const job = {ip,only,requestId:message.requestId,client:sender.tab.id,window:sender.tab.windowId,tabs:new Set(),group:null,cancelled:false,challenges:new Map(),focused:new Set(),controller:new AbortController(),skip:Array.isArray(message.skip) ? message.skip.filter(id=>['ipapiis','iplocate'].includes(id)) : []};
+  const job = {ip,only,requestId:message.requestId,client:sender.tab.id,window:sender.tab.windowId,tabs:new Set(),group:null,cancelled:false,challenges:new Map(),focused:new Set(),controller:new AbortController(),skip:Array.isArray(message.skip) ? message.skip.filter(id=>['ipapiis','iplocate','crowdsec'].includes(id)) : []};
   jobs.set(key, job);
   // Finish this message immediately. Polling Chrome APIs keeps an active manual wait alive
   // without holding one onMessage event open beyond the service worker event deadline.

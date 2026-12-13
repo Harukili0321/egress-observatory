@@ -1,6 +1,6 @@
 # 公开查询服务的间接补充
 
-更新日期：2026-11-29。
+更新日期：2026-12-13。
 
 本站只把实际返回、且与目标 IP 一致的字段纳入结果。间接来源保留服务名称、版本或缓存时间；没有证据的原始数据库名称继续保持未确认。
 
@@ -72,3 +72,20 @@ IPOK 补充覆盖其已返回的 IPHub、vpnapi.io、Scamalytics、IPQS、ip-api
 目标查询响应（`https://ip.net.coffee/api/ip/lookup/<IP>`）的 `geo_sources` 为地理观察。抽样查询返回 g1、g2、g3、g7；[页面脚本](https://ip.net.coffee/ip/ip-page.js?v=20260910d)按 g1、g7、g3、g2 排序。公开响应和显示逻辑没有给出这些代码与具体厂商的对应关系。company_type、isResidential、is_datacenter 是顶层汇总字段，没有逐库标签。本站保留各来源代号，只在旁证区展示，不参与数据库类型或定位投票。[官方卡片说明](https://card.net.coffee/)披露的资料包括 BGP、反向 DNS、WHOIS 和历史滥用记录。
 
 本机查询服务支持在授权范围内按单个目标读取 IPinfo 详情页。结果仅回到发起查询的页面，网页与接口按 IPinfo 同库合并。
+
+## CrowdSec CTI 结果页（插件）
+
+2026-12-13 在真实 Chrome 中未登录打开 `https://app.crowdsec.net/cti/<IP>`，核对了一个 Tor 出口地址（Malicious）和一个只有旧攻击记录的地址（Known）。页面加载完成后才向 CrowdSec 的公开 CTI 接口取回记录；取回之前，页面显示的空白卡片（Unknown IP，其余各项为 Unknown 或 None）与“从未收录”时相同。插件因此用页面自身那次请求的状态区分：
+
+- **404**：CrowdSec 社区从未上报这个地址。页面保持空白卡片，插件记为“社区未上报”：信誉 `unknown`，滥用标记为明确的否，与后端用 key 查询时的 404 处理一致。Activity 区的 “The CrowdSec community has never reported this IP” 只表示近期没有活动曲线，有旧攻击记录的 Known 地址也显示这句，不作为判断依据。
+- **429**：未登录额度用尽（每小时 5 次、每 24 小时 10 次，登录后提高），页面弹出 “You've reached your free quota”。查询详情显示“限流”和这条原因，来源保持未知，不当作干净。
+- **200**：读取目标 IP 与页面一致的记录。
+  - 信誉标签（Malicious / Suspicious / Known / Benign / Safe / Unknown IP）写入 `reputation`。Malicious 与 Suspicious 记为滥用；Safe（正规服务）与 Benign（无威胁）记为明确的否；Known 按 CrowdSec 的说明是“有上报，但还不能确定威胁程度”，滥用保持未知。
+  - Known For 里的行为（去掉 CVE 编号，最多 6 项）写入 `behaviors`。信誉为恶意或可疑时，评分说明列出这些行为。
+  - 分类只添加阳性：含 TOR 的标签记 Tor，含 VPN 的标签记 VPN（包括 CrowdSec AI 的 “VPN or Proxy”），其他含 Proxy 的标签记代理。没有分类不算否定。
+  - Location 的国家代码与 AS 名称只展示，不参与定位投票。
+  - 页面没有 0–100 的综合分，风险分保持未知。Crowd Confidence、首次与最近出现时间（只有相对时间）、MITRE 技术、所在屏蔽列表、被攻击国家和攻击详情暂不读取。
+
+网站接口已用 key 返回 CrowdSec 结果时，插件跳过这个页面，不消耗访客额度。网页与接口的结果按同一个 CrowdSec 来源合并，只计一份权重。服务器端的网页查询不读取 CrowdSec，避免所有访客共用服务器出口的额度。
+
+登录 CrowdSec 的浏览器改由控制台会话取回记录，额度更高，但页面不再请求公开接口。这时有记录的地址照常读取；从未收录的地址无法确认，查询详情显示读取失败，不会记为“未上报”。登录状态尚未实际观察。

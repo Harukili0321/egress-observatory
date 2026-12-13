@@ -372,9 +372,10 @@ async function startRun(input, fetchPages = true) {
     };
     Promise.resolve().then(async()=>{
       const skip=[];
-      for(const id of ['ipapiis','iplocate']) {
+      for(const id of ['ipapiis','iplocate','crowdsec']) {
         const record = await ctx.sourceReady.get(id);
-        if (record?.status === 'ok' || /429|额度|限流/.test(record?.error || '')) skip.push(id);
+        // CrowdSec's page quota belongs to this browser, apart from the server key's, so only an answer skips it.
+        if (record?.status === 'ok' || id !== 'crowdsec' && /429|额度|限流/.test(record?.error || '')) skip.push(id);
       }
       return mock ? null : lookupChromePages(parsed.ip, signal, {
         skip,

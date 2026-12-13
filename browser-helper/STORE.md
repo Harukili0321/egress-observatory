@@ -15,11 +15,11 @@ For the Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons (AMO) and, opt
 
 **名称**：Egress 自动网页查询
 
-**简短说明**（少于 132 个字符）：为 Egress 补充 18 个 IP 情报来源，逐源展示类型与风险；人机验证手动完成，临时标签自动清理。
+**简短说明**（少于 132 个字符）：为 Egress 补充 19 个 IP 情报来源，逐源展示类型与风险；人机验证手动完成，临时标签自动清理。
 
 **详细说明**：
 
-Egress 自动网页查询为 Egress IP 质量检测页面补充公开情报。扩展随 Egress 查询访问 18 个固定来源，从匹配目标 IP 的结果页或公开 JSON 接口中读取网络归属、位置、ASN、使用类型、公司类型、VPN / 代理 / Tor 等标记，以及来源提供的风险分和信任分。
+Egress 自动网页查询为 Egress IP 质量检测页面补充公开情报。扩展随 Egress 查询访问 19 个固定来源，从匹配目标 IP 的结果页或公开 JSON 接口中读取网络归属、位置、ASN、使用类型、公司类型、VPN / 代理 / Tor 等标记，以及来源提供的风险分和信任分。
 
 结果逐源回到发起查询的页面，补齐已有数据库记录；查询详情显示读取状态、失败原因与耗时。支持 IPv4 和 IPv6，实际字段和可用性取决于来源。
 
@@ -38,7 +38,7 @@ Egress 自动网页查询为 Egress IP 质量检测页面补充公开情报。�
 - `tabGroups`：设置本轮临时查询组的名称与颜色，便于用户识别；本轮标签全部关闭后临时组消失。
 - `https://ipsuper.com/*`：读取目标报告中的具名数据库类型表、风险百分比与风险标记矩阵，用于补齐 Egress 中相应数据库的字段。
 - `https://ipinfo.io/*`、`https://www.ip2location.io/*`、`https://ipregistry.co/*`、`https://ipdata.co/*`、`https://db-ip.com/*`：读取这些网络归属与位置网页中匹配目标 IP 的 ASN、组织、公司、位置、使用类型与已公开的风险字段；每个域名对应一个固定来源。
-- `https://iphub.info/*`、`https://www.ipqualityscore.com/*`、`https://scamalytics.com/*`、`https://viz.greynoise.io/*`、`https://www.abuseipdb.com/*`、`https://proxycheck.io/*`：读取这些风险与威胁网页中匹配目标 IP 的风险分、代理 / VPN / Tor / 机房与滥用或扫描标记，以及其提供的网络归属字段；每个域名对应一个固定来源。
+- `https://iphub.info/*`、`https://www.ipqualityscore.com/*`、`https://scamalytics.com/*`、`https://viz.greynoise.io/*`、`https://www.abuseipdb.com/*`、`https://proxycheck.io/*`、`https://app.crowdsec.net/*`：读取这些风险与威胁网页中匹配目标 IP 的风险分、代理 / VPN / Tor / 机房与滥用或扫描标记、CrowdSec 社区信誉与攻击行为，以及其提供的网络归属字段；每个域名对应一个固定来源。CrowdSec 结果页还读取该页自身查询请求的 HTTP 状态，用于区分未上报、额度用尽与仍在加载。
 - `https://blackbox.ipinfo.app/*`、`https://api.ipquery.io/*`、`https://api.ipapi.is/*`、`https://www.iplocate.io/*`、`https://json.geoiplookup.io/*`、`http://ip-api.com/*`：直接请求各来源针对目标 IP 的公开 JSON，并提取其可用的类型、位置、ASN 与风险字段。请求使用 `credentials: 'omit'`。ip-api.com 的免费入口为明文 HTTP；其余固定入口为 HTTPS。当前包保留现有协议，提交时应如实披露此 HTTP 路径。
 
 所有 host 权限均覆盖指定协议和域名的所有路径；实际入口来自包内 `page-providers.js`，权限只用于该次 IP 查询。桥接脚本仅匹配线上 Egress 项目路径和 `localhost:4187` / `127.0.0.1:4187` 本地页面，后台再核对发送方，只把报告回传给本轮发起标签。
@@ -67,11 +67,11 @@ Egress 自动网页查询为 Egress IP 质量检测页面补充公开情报。�
 
 **Name**: Egress Browser Helper
 
-**Short description** (under 132 characters): Add 18 IP intelligence sources to Egress, inspect network and risk fields, and clean up temporary query tabs.
+**Short description** (under 132 characters): Add 19 IP intelligence sources to Egress, inspect network and risk fields, and clean up temporary query tabs.
 
 **Detailed description**:
 
-Egress Browser Helper supplements the Egress IP quality page with public intelligence from 18 fixed providers. During an Egress query, it reads matching result pages or public JSON endpoints for the target IP's network ownership, location, ASN, usage and company types, VPN / proxy / Tor indicators, and available risk and trust scores.
+Egress Browser Helper supplements the Egress IP quality page with public intelligence from 19 fixed providers. During an Egress query, it reads matching result pages or public JSON endpoints for the target IP's network ownership, location, ASN, usage and company types, VPN / proxy / Tor indicators, and available risk and trust scores.
 
 Results return to the initiating Egress page one provider at a time and supplement existing database records. Query details show progress, failure reasons and elapsed time. IPv4 and IPv6 are supported; available fields and access depend on each provider.
 
@@ -90,7 +90,7 @@ After installation, open https://blackslience-reaper.github.io/egress-observator
 - `tabGroups`: name and color the temporary query group for recognition; the group disappears after its last tab closes.
 - `https://ipsuper.com/*`: read named database usage/company types, risk percentages and the indicator matrix for the target IP to supplement the corresponding Egress records.
 - `https://ipinfo.io/*`, `https://www.ip2location.io/*`, `https://ipregistry.co/*`, `https://ipdata.co/*`, `https://db-ip.com/*`: read target-matched ASN, organization, company, location, usage type and available public risk fields from these network and location pages. Each host is a separate fixed provider.
-- `https://iphub.info/*`, `https://www.ipqualityscore.com/*`, `https://scamalytics.com/*`, `https://viz.greynoise.io/*`, `https://www.abuseipdb.com/*`, `https://proxycheck.io/*`: read target-matched risk scores, proxy / VPN / Tor / hosting indicators, abuse or scanning observations and available network ownership fields from these risk and threat pages. Each host is a separate fixed provider.
+- `https://iphub.info/*`, `https://www.ipqualityscore.com/*`, `https://scamalytics.com/*`, `https://viz.greynoise.io/*`, `https://www.abuseipdb.com/*`, `https://proxycheck.io/*`, `https://app.crowdsec.net/*`: read target-matched risk scores, proxy / VPN / Tor / hosting indicators, abuse or scanning observations, CrowdSec community reputation and attack behaviors, and available network ownership fields from these risk and threat pages. Each host is a separate fixed provider. On the CrowdSec result page the parser also reads the HTTP status of the page's own lookup request to tell an unreported address, an exhausted quota and a page still loading apart.
 - `https://blackbox.ipinfo.app/*`, `https://api.ipquery.io/*`, `https://api.ipapi.is/*`, `https://www.iplocate.io/*`, `https://json.geoiplookup.io/*`, `http://ip-api.com/*`: request each provider's public target-IP JSON and extract available type, location, ASN and risk fields with `credentials: 'omit'`. The free ip-api.com endpoint uses unencrypted HTTP; the other fixed lookup endpoints use HTTPS. This package retains the existing protocols, so disclose the HTTP path when submitting.
 
 Host permissions cover all paths on each specified scheme and host, while actual destinations are fixed in the packaged `page-providers.js` and used only for the IP query. The bridge matches only the hosted Egress project path and local pages on `localhost:4187` / `127.0.0.1:4187`. The background worker also checks the sender and sends reports only to the initiating tab.

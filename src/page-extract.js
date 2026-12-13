@@ -217,6 +217,53 @@ export function extractProviderPage(provider, ip, raw = null, returnError = fals
       data.asn = Number(String(after('ASN') || '').replace(/^AS/i, '')) || null; data.org = clean(after('Organization') || after('AS Name'));
       data.geoVote = false;
     }
+  } else if (provider === 'crowdsec' && !raw) {
+    // The CTI page fetches its record after loading and shows the same empty "Unknown IP" sheet until that answer
+    // renders and for an address CrowdSec has never seen, so the answer's status tells them apart. Signed-in
+    // visitors get the record through their console session, which leaves no such status.
+    const answer = performance.getEntriesByType('resource').filter(entry => {
+      try {
+        const url = new URL(entry.name);
+        return entry.responseEnd > 0 && url.hostname === 'cti-public.api.crowdsec.net' && url.pathname.startsWith('/v2/ip/') && decodeURIComponent(url.pathname.slice(7)).toLowerCase() === ip.toLowerCase();
+      } catch { return false; }
+    }).at(-1);
+    const status = answer?.responseStatus || null;
+    if (status === 429) throw Error('HTTP 429：CrowdSec 未登录查询额度已用完（每小时 5 次、每 24 小时 10 次），未当作干净结果');
+    if (document.querySelector('[data-testid=cti-quota-reached-modal]')) throw Error('来源拒绝查询：CrowdSec 查询额度已用完，未当作干净结果');
+    const shown = document.querySelector('[data-testid=cti-summary-ip]')?.innerText.trim().toLowerCase();
+    const reputation = /^(malicious|suspicious|known|benign|safe|unknown) ip$/i.exec(document.querySelector('[data-testid=cti-summary-status]')?.innerText.trim() || '')?.[1].toLowerCase();
+    if (shown !== ip.toLowerCase() || !reputation) throw Error('CrowdSec 页面尚未返回目标记录');
+    const sheet = document.querySelector('[data-testid=cti-summary-card]');
+    const item = label => [...(sheet?.querySelectorAll('li') || [])].find(li => li.textContent.trim().startsWith(label));
+    const leaves = node => [...(node?.querySelectorAll('*') || [])].filter(n => !n.children.length).map(n => n.textContent.trim()).filter(Boolean);
+    // "Known For" lists behaviors and then CVE numbers; "Nothing special" is its empty state.
+    const knownFor = [...(sheet?.querySelectorAll('span') || [])].find(n => n.textContent.trim() === 'Known For:');
+    const behaviors = leaves(knownFor?.parentElement).filter(text => !['Known For:','Nothing special'].includes(text) && !/^CVE-\d{4}-\d+$/i.test(text));
+    const classes = [...document.querySelectorAll('[data-testid=cti-classifications-section] h3')].map(n => n.textContent.trim()).filter(Boolean);
+    const firstSeen = /^First Seen\s*:\s*(.*)$/s.exec(item('First Seen')?.textContent.trim() || '')?.[1].trim();
+    if (reputation === 'unknown' && !behaviors.length && !classes.length && (!firstSeen || /^unknown$/i.test(firstSeen))) {
+      // The page's own "never reported" line only means no recent activity, so the empty sheet counts only after a 404.
+      if (!status || status === 200 && performance.now() - answer.responseEnd < 5000) throw Error('CrowdSec 页面尚未返回目标记录');
+      if (status !== 404) throw Error(status === 200 ? 'CrowdSec 接口已应答，页面未显示该 IP 的记录' : 'HTTP ' + status + '：CrowdSec 查询接口未返回记录');
+      returned = ip;
+      data.reputation = 'unknown';
+      data.flags.abuser = false;
+    } else {
+      returned = ip;
+      data.reputation = reputation;
+      // Known means reported without a settled threat level, so it stays unknown here.
+      if (['malicious','suspicious'].includes(reputation)) data.flags.abuser = true;
+      if (['safe','benign'].includes(reputation)) data.flags.abuser = false;
+      if (behaviors.length) data.behaviors = behaviors.slice(0, 6);
+      // Classifications only add positives, e.g. "TOR exit node" and CrowdSec's AI "VPN or Proxy" label.
+      if (classes.some(text => /\btor\b/i.test(text))) data.flags.tor = true;
+      if (classes.some(text => /\bvpn\b/i.test(text))) data.flags.vpn = true;
+      if (classes.some(text => /\bproxy\b/i.test(text) && !/\b(?:vpn|tor)\b/i.test(text))) data.flags.proxy = true;
+      data.country = [...(item('Location')?.querySelectorAll('span') || [])].map(n => n.textContent.trim()).find(text => /^[A-Z]{2}$/.test(text)) || null;
+      const lines = document.querySelector('[data-testid=cti-extended-summary]')?.innerText.split('\n').map(line => line.trim()).filter(Boolean) || [];
+      data.org = lines.includes('AS:') ? clean(lines[lines.indexOf('AS:') + 1]) : null;
+    }
+    data.geoVote = false;
   } else {
     // Several official pages render the full lookup JSON in a code/pre element.
     for (const node of raw ? [{innerText:JSON.stringify(raw)}] : document.querySelectorAll('pre, code')) {
