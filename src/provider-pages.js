@@ -115,7 +115,9 @@ export function setupProviderImport() {
       window.open(url.href,'_blank','noopener');
     } catch (error) { alert(error.message); }
   }
-  document.getElementById('provider-bookmark').href = 'javascript:(' + send.toString() + ')(' + JSON.stringify(destination) + ',' + extractProviderPage.toString() + ');void 0';
+  // URL parsing strips raw newlines, which would let the extractor's // comments swallow the code after them; percent-encoding keeps them as %0A.
+  const code = '(' + send.toString() + ')(' + JSON.stringify(destination) + ',' + extractProviderPage.toString() + ');void 0';
+  document.getElementById('provider-bookmark').href = 'javascript:' + encodeURIComponent(code);
   let imported = {};
   if (location.hash.startsWith('#provider-page=')) {
     try { if (location.hash.length < 16000) imported = readProviderReport(JSON.parse(decodeURIComponent(location.hash.slice(15))), new URL(location.href).searchParams.get('ip')); }
