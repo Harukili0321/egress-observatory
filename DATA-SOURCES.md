@@ -30,7 +30,7 @@
 
 [官方接口说明](https://ippure.com/MyIP-Info-API.html)公开 `https://my.ippure.com/v1/info`，注明“该接口尚处在测试阶段，可能会有变动”。接口没有目标参数，只描述发起请求的出口；响应不带 CORS 头，网页不能直接读取。所以只由 `browser-helper`（v1.3.7 起）在 Egress 检测本机出口时，在用户自己的浏览器里请求（`credentials: 'omit'`，不带会话）；检测别人的 IP 时不请求。IPPure 没有按 IP 查询的结果页。
 
-2026-12-13 按官方说明核对的字段：`ip`、`asn`（数字）、`asOrganization`、`country` 与 `countryCode`、`region` 与 `regionCode`、`city`、`timezone`、`latitude` 与 `longitude`（字符串）、`postalCode`、`fraudScore`（0–100）、`isResidential`、`isBroadcast`、`userAgent`。本站不读取 `userAgent` 和邮编。尚未在真实出口上观察实际响应。
+2026-12-13 按官方说明核对的字段：`ip`、`asn`（数字）、`asOrganization`、`country` 与 `countryCode`、`region` 与 `regionCode`、`city`、`timezone`、`latitude` 与 `longitude`（字符串）、`postalCode`、`fraudScore`（0–100）、`isResidential`、`isBroadcast`、`userAgent`。本站不读取 `userAgent` 和邮编。同日从一个 IPv4 出口实际请求一次：HTTP 200、`application/json`，字段与类型同上（`asn`、`fraudScore` 为整数，`isResidential`、`isBroadcast` 为布尔值）；请求带 `Origin` 时响应也没有 `Access-Control-*` 头。IPv6 出口的响应尚未观察。
 
 返回的 `ip` 与目标一致才采用。不一致（按站点分流、IPv4 与 IPv6 走不同出口）时标为“浏览器当前出口与目标不同”，不回传 IPPure 看到的地址。`my.ippure.com` 同时有 A 和 AAAA 记录：双栈网络下浏览器可能经 IPv6 访问它，这时检测 IPv4 出口拿不到 IPPure 结果，查询详情注明“IPPure 经 IPv6 访问”。
 
