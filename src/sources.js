@@ -624,7 +624,10 @@ export const copyAge = time => { const minutes = Math.max(1, Math.round((Date.no
 
 function fromCopy(row, reason) {
   const note = `本浏览器 ${copyAge(row.time)}前的结果${reason ? `；本次请求：${reason}` : '（该来源额度紧张，6 小时内不重复请求）'}`;
-  return { status: 'ok', data: { ...row.value, sourceNote: [row.value.sourceNote, note].filter(Boolean).join(' · ') }, ms: null, cachedAt: row.time };
+  // Copies saved before `actor` existed keep GreyNoise's scanner or RIOT service as `name`.
+  const { name, ...value } = row.value;
+  if (typeof name === 'string' && value.actor == null) value.actor = name;
+  return { status: 'ok', data: { ...value, sourceNote: [value.sourceNote, note].filter(Boolean).join(' · ') }, ms: null, cachedAt: row.time };
 }
 
 export async function runSource(source, ip, ctx) {
