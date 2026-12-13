@@ -22,7 +22,7 @@ async function json(url, ctx, options) {
   return result;
 }
 
-const EXTRA_KEYS = ['noise', 'riot', 'classification', 'name', 'reputation', 'behaviors', 'block', 'probability', 'riskLabel', 'vtMalicious', 'vtSuspicious', 'vtReputation',
+const EXTRA_KEYS = ['noise', 'riot', 'classification', 'reputation', 'behaviors', 'block', 'probability', 'riskLabel', 'vtMalicious', 'vtSuspicious', 'vtReputation',
   'asnType', 'resProxy', 'satellite', 'anycast', 'privacyService', 'activeVpn', 'activeTor', 'abuseVelocity', 'connectionType', 'reports', 'lastReported'];
 
 function workerRecord(data, ip) {
@@ -46,6 +46,8 @@ function workerRecord(data, ip) {
   }
   if (data.devices) out.devices = { address: num(data.devices.address), subnet: num(data.devices.subnet) };
   if (data.lastSeen) out.lastSeen = text(data.lastSeen);
+  // GreyNoise sends the scanner or RIOT service as `name`; keep it as `actor` so it never replaces the source's own name.
+  if (typeof data.name === 'string') out.actor = text(data.name);
   for (const key of EXTRA_KEYS) {
     const value = data[key];
     if (typeof value === 'string') out[key] = text(value);
@@ -647,7 +649,10 @@ export const copyAge = time => { const minutes = Math.max(1, Math.round((Date.no
 
 function fromCopy(row, reason) {
   const note = `本浏览器 ${copyAge(row.time)}前的结果${reason ? `；本次请求：${reason}` : '（该来源额度紧张，6 小时内不重复请求）'}`;
-  return { status: 'ok', data: { ...row.value, sourceNote: [row.value.sourceNote, note].filter(Boolean).join(' · ') }, ms: null, cachedAt: row.time };
+  // Copies saved before `actor` existed keep GreyNoise's scanner or RIOT service as `name`.
+  const { name, ...value } = row.value;
+  if (typeof name === 'string' && value.actor == null) value.actor = name;
+  return { status: 'ok', data: { ...value, sourceNote: [value.sourceNote, note].filter(Boolean).join(' · ') }, ms: null, cachedAt: row.time };
 }
 
 export async function runSource(source, ip, ctx) {

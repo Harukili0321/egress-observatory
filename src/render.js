@@ -1004,7 +1004,7 @@ function sourceValue(id, d) {
     case 'sfs': return d.appears ? `记录 ${d.appears} 次` : '无记录';
     case 'otx': return d.benign ? '白名单 / 误报' : d.pulses ? `${d.pulses} 份威胁报告${d.lastPulse ? ` · 最近 ${d.lastPulse}` : ''}` : '无威胁报告';
     case 'netapi': return d.listedNow || d.listed30d ? [`${d.listedNow ? '48 小时内' : '30 天内'}攻击过蜜罐`, d.attack, d.lastAttack && `最近 ${d.lastAttack.slice(0, 10)}`].filter(Boolean).join(' · ') : '近 30 天未观测到攻击';
-    case 'greynoise': return d.classification === 'unseen' || d.noise === false ? '未观测到扫描' : [({ benign: '良性扫描', malicious: '恶意扫描', suspicious: '可疑扫描', unknown: '扫描' })[d.classification] || d.classification, d.name].filter(Boolean).join(' · ') || '—';
+    case 'greynoise': return d.classification === 'unseen' || d.noise === false ? '未观测到扫描' : [({ benign: '良性扫描', malicious: '恶意扫描', suspicious: '可疑扫描', unknown: '扫描' })[d.classification] || d.classification, d.actor].filter(Boolean).join(' · ') || '—';
     case 'onionoo': return d.flags.tor ? 'Tor 出口' : d.torRelay ? 'Tor 中继（非出口）' : '不在 Tor 列表';
     case 'ptr': return d.hostname || '无 PTR';
     case 'blackbox': {
