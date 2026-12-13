@@ -19,4 +19,6 @@ export const PAGE_PROVIDERS = {
   scamalytics: {name:'Scamalytics',url:ip=>`https://scamalytics.com/ip/${ip}`},
   greynoise: {name:'GreyNoise',url:ip=>`https://viz.greynoise.io/ip/${ip}`},
   crowdsec: {name:'CrowdSec CTI',url:ip=>`https://app.crowdsec.net/cti/${ip}`},
+  // Self-only: it describes whichever exit this browser uses and takes no target, so the helper reads it only for the visitor's own IP.
+  ippure: {name:'IPPure',json:true,selfOnly:true,url:()=>'https://my.ippure.com/v1/info'},
 };

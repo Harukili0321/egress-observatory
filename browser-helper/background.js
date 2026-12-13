@@ -35,7 +35,7 @@ function notify(job, provider, row) {
   const report = provider === 'ipsuper'
     ? {ip:job.ip,time:Date.now(),sources:{},thirdParty:row,...(row.status === 'ok' ? {ipsuper:row.report} : {thirdPartyError:row.error})}
     : {ip:job.ip,time:Date.now(),sources:{[provider]:row}};
-  report.total = Object.keys(SITES).length;
+  report.total = job.sites.length;
   report.version = VERSION;
   chrome.tabs.sendMessage(job.client, {channel:'egress-browser-partial',requestId:job.requestId,report}).catch(()=>{});
 }
@@ -128,7 +128,7 @@ async function lookup(ip, job) {
     await chrome.tabGroups.update(job.group,{title:'Egress 自动查询',color:'blue'});
   } catch { job.group = null; }
   try {
-    await Promise.all((job.only || Object.keys(SITES)).map(async provider => {
+    await Promise.all((job.only || job.sites).map(async provider => {
       const key = provider + ':' + ip;
       const previous = cache.get(key);
       let row;
@@ -144,7 +144,7 @@ async function lookup(ip, job) {
       if (!job.cancelled) notify(job, provider, row);
     }));
   } finally { for (const tab of job.tabs) await chrome.tabs.remove(tab).catch(()=>{}); job.tabs.clear(); }
-  return {ip,time:Date.now(),version:VERSION,total:Object.keys(SITES).length,sources,thirdParty:third,...(third?.status === 'ok' ? {ipsuper:third.report} : {thirdPartyError:third?.error})};
+  return {ip,time:Date.now(),version:VERSION,total:job.sites.length,sources,thirdParty:third,...(third?.status === 'ok' ? {ipsuper:third.report} : {thirdPartyError:third?.error})};
 }
 
 function cancel(job) {
@@ -172,11 +172,14 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
   }
   const ip = parseIP(message.ip)?.ip;
   if (message.kind !== 'lookup' || !ip || !isPublicIP(ip)) { respond({error:'需要有效的公网 IP'}); return; }
+  // Self-only sources (IPPure) answer for whatever exit this browser uses: read them only when the page says the target is that exit.
+  const selfCheck = message.selfCheck === true;
+  const sites = Object.keys(SITES).filter(id => !SITES[id].selfOnly || selfCheck);
   // A retry reads only the named sources beside the running query; a fresh query from this Egress tab cancels only its own previous work.
-  const only = Array.isArray(message.only) ? [...new Set(message.only.filter(id=>Object.hasOwn(SITES,id)))] : null;
+  const only = Array.isArray(message.only) ? [...new Set(message.only.filter(id=>sites.includes(id)))] : null;
   if (only && !only.length) { respond({error:'没有可重试的来源'}); return; }
   if (!only) for (const [id, job] of jobs) if (id.startsWith(sender.tab.id + ':')) cancel(job);
-  const job = {ip,only,requestId:message.requestId,client:sender.tab.id,window:sender.tab.windowId,tabs:new Set(),group:null,cancelled:false,challenges:new Map(),focused:new Set(),controller:new AbortController(),skip:Array.isArray(message.skip) ? message.skip.filter(id=>['ipapiis','iplocate','crowdsec'].includes(id)) : []};
+  const job = {ip,only,sites,requestId:message.requestId,client:sender.tab.id,window:sender.tab.windowId,tabs:new Set(),group:null,cancelled:false,challenges:new Map(),focused:new Set(),controller:new AbortController(),skip:Array.isArray(message.skip) ? message.skip.filter(id=>['ipapiis','iplocate','crowdsec'].includes(id)) : []};
   jobs.set(key, job);
   // Finish this message immediately. Polling Chrome APIs keeps an active manual wait alive
   // without holding one onMessage event open beyond the service worker event deadline.

@@ -269,6 +269,29 @@ export function extractProviderPage(provider, ip, raw = null, returnError = fals
     data.country = country;
     data.org = org;
     data.geoVote = false;
+  } else if (provider === 'ippure' && raw) {
+    // my.ippure.com/v1/info answers for whichever exit carried the request, so only an exact match describes the target.
+    const canon = value => { const text = String(value ?? '').trim().toLowerCase(); if (!text.includes(':')) return text; try { return new URL('http://[' + text + ']/').hostname.slice(1, -1); } catch { return text; } };
+    const seen = canon(raw.ip);
+    if (!seen) throw Error('IPPure 未返回出口 IP');
+    // Never echo the address IPPure saw: it may be a second exit of this browser.
+    if (seen !== canon(ip)) throw Error('浏览器当前出口与目标不同' + (seen.includes(':') === ip.includes(':') ? '' : '（IPPure 经 IPv' + (seen.includes(':') ? 6 : 4) + ' 访问）'));
+    returned = ip;
+    data.country = /^[A-Z]{2}$/.test(raw.countryCode || '') ? raw.countryCode : null;
+    data.region = clean(raw.region); data.city = clean(raw.city); data.tz = clean(raw.timezone);
+    const lat = parseFloat(raw.latitude), lon = parseFloat(raw.longitude);
+    if (Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) { data.lat = lat; data.lon = lon; }
+    data.asn = Number(/^(?:AS)?(\d+)$/i.exec(String(raw.asn ?? '').trim())?.[1]) || null;
+    data.org = clean(raw.asOrganization);
+    // Side evidence only: IPPure's own database names no upstream and publishes no method, so every field here is
+    // display-only. No flags, type, risk or broadcast field: nothing it returns can reach a vote, a deduction or a bonus.
+    // IPPure rates IPv4 only (its FAQ): a number beside an IPv6 exit is not a score.
+    if (!seen.includes(':') && typeof raw.fraudScore === 'number' && raw.fraudScore >= 0 && raw.fraudScore <= 100) data.sideRiskScore = raw.fraudScore;
+    // Two-way only: the API documents it as 是否机房IP, and ippure.com also shows business networks as 机房.
+    if (typeof raw.isResidential === 'boolean') data.aggregateUsageType = raw.isResidential ? 'residential' : 'hosting';
+    if (typeof raw.isBroadcast === 'boolean') data.sideBroadcast = raw.isBroadcast;
+    data.geoVote = false; data.asnVote = false;
+    if (data.sideRiskScore == null && data.sideBroadcast == null && !data.aggregateUsageType) throw Error('目标 IP 已匹配，IPPure 未返回风险系数、住宅或广播字段');
   } else {
     // Several official pages render the full lookup JSON in a code/pre element.
     for (const node of raw ? [{innerText:JSON.stringify(raw)}] : document.querySelectorAll('pre, code')) {
@@ -326,7 +349,7 @@ export function extractProviderPage(provider, ip, raw = null, returnError = fals
     throw Error('未找到目标 IP 的结果字段，页面可能尚未加载或版式已变更');
   }
   for (const key of Object.keys(data)) if (data[key] == null) delete data[key];
-  if (!Object.keys(data.flags).length && Object.keys(data).every(key => ['flags','geoVote'].includes(key))) {
+  if (!Object.keys(data.flags).length && Object.keys(data).every(key => ['flags','geoVote','asnVote'].includes(key))) {
     if (/checking your connection|confirm you.re human|verify you are human/i.test(body)) throw Error('网页需要浏览器或人机校验，完整记录尚未显示');
     throw Error('目标 IP 已匹配，网页未提供可识别的类型或风险字段');
   }

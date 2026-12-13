@@ -362,6 +362,7 @@ async function startRun(input, fetchPages = true) {
       scheduleRender(); showChrome();
       lookupChromePages(parsed.ip, signal, {
         only: [id],
+        selfCheck: self,
         onStart: (focus,info) => { retryFocus.set(id,focus); retryCancel.set(id,info.cancel); },
         onPartial: report => applyChrome(report, true),
       }).then(report => {
@@ -379,6 +380,8 @@ async function startRun(input, fetchPages = true) {
       }
       return mock ? null : lookupChromePages(parsed.ip, signal, {
         skip,
+        // Self-only sources (IPPure) describe whatever exit the browser uses, so they are asked for only when that exit is the target.
+        selfCheck: self,
         onStart: (focus,info) => { if (!alive()) return;focusChrome=focus;cancelChrome=info.cancel;run.chrome.active=true;run.chrome.version=info.version;showStatus(); },
         onPartial: applyChrome,
       });
@@ -620,12 +623,14 @@ $('provider-apply').addEventListener('click', () => {
   if (!run) return;
   try {
     const pages = readProviderReport(JSON.parse($('provider-text').value),run.ip);
-    for (const [id,page] of Object.entries(pages)) {
+    // A self-only source (IPPure) has no row unless the target is this browser's own exit.
+    const usable = Object.entries(pages).filter(([id]) => run.sources[id]);
+    for (const [id,page] of usable) {
       run.providerPages[id] = page;
-      run.sources[id] = mergeProviderPage(run.sources[id] || {},page,SOURCES.find(source => source.id === id)?.name || id);
+      run.sources[id] = mergeProviderPage(run.sources[id],page,SOURCES.find(source => source.id === id)?.name || id);
     }
     $('provider-text').value = '';
-    $('provider-message').textContent = `已导入 ${Object.keys(pages).length} 个来源网页的目标字段`;
+    $('provider-message').textContent = `已导入 ${usable.length} 个来源网页的目标字段`;
     scheduleRender();
   } catch (error) { $('provider-message').textContent = error.message; }
 });

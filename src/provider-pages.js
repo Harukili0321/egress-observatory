@@ -4,7 +4,7 @@ import { extractProviderPage } from './page-extract.js';
 import { PAGE_PROVIDERS } from './page-providers.js';
 
 export const PAGE_SOURCES = Object.keys(PAGE_PROVIDERS).filter(id=>id!=='ipsuper');
-const fields = new Set(['country','city','region','asn','org','companyName','tz','usageType','companyType','asnType','usageDetail','connectionType','risk','trustScore','riskLabel','block','geoVote','lat','lon','noise','classification','name','lastSeen','proxyProvider','reputation','behaviors','classifications']);
+const fields = new Set(['country','city','region','asn','org','companyName','tz','usageType','companyType','asnType','usageDetail','connectionType','risk','trustScore','riskLabel','block','geoVote','lat','lon','noise','classification','name','lastSeen','proxyProvider','asnVote','aggregateUsageType','sideRiskScore','sideBroadcast','reputation','behaviors','classifications']);
 const types = new Set(['residential','mobile','business','hosting','education','government']);
 const reputations = new Set(['malicious','suspicious','known','benign','safe','unknown']);
 
@@ -20,18 +20,19 @@ export function readProviderReport(report, ip) {
     const data = {flags:{}};
     for (const [key,value] of Object.entries(row.data || {})) {
       if (!fields.has(key) || value == null) continue;
-      if (key === 'usageType' || key === 'companyType') { if (types.has(value)) data[key] = value; }
-      else if (key === 'risk' || key === 'trustScore') { if (typeof value === 'number' && value >= 0 && value <= 100) data[key] = value; }
+      if (['usageType','companyType','aggregateUsageType'].includes(key)) { if (types.has(value)) data[key] = value; }
+      else if (['risk','trustScore','sideRiskScore'].includes(key)) { if (typeof value === 'number' && value >= 0 && value <= 100) data[key] = value; }
       else if (key === 'asn') { if (Number.isInteger(value) && value > 0 && value <= 4294967295) data[key] = value; }
       else if (key === 'block') { if ([0,1,2].includes(value)) data[key] = value; }
-      else if (key === 'geoVote' || key === 'noise') { if (typeof value === 'boolean') data[key] = value; }
+      else if (['geoVote','asnVote','noise','sideBroadcast'].includes(key)) { if (typeof value === 'boolean') data[key] = value; }
       else if (key === 'lat' || key === 'lon') { if (typeof value === 'number' && Math.abs(value) <= (key === 'lat' ? 90 : 180)) data[key] = value; }
       else if (key === 'reputation') { if (reputations.has(value)) data[key] = value; }
       else if (key === 'behaviors' || key === 'classifications') { if (Array.isArray(value)) data[key] = value.filter(item => typeof item === 'string' && item && item.length <= 80).slice(0,6); }
-      else if (typeof value === 'string' && value.length <= 240) data[key] = value;
+      // The page extractor, helper extension included, reports GreyNoise's actor as `name`; keep it as `actor` so it never replaces the source's own name.
+      else if (typeof value === 'string' && value.length <= 240) data[key === 'name' ? 'actor' : key] = value;
     }
     for (const key of ['vpn','proxy','tor','hosting','mobile','abuser','crawler','relay','resProxy','bogon']) if (typeof row.data?.flags?.[key] === 'boolean') data.flags[key] = row.data.flags[key];
-    if (!Object.keys(data.flags).length && Object.keys(data).every(key => ['flags','geoVote'].includes(key))) {
+    if (!Object.keys(data.flags).length && Object.keys(data).every(key => ['flags','geoVote','asnVote'].includes(key))) {
       result[id] = {status:'error',error:'网页未提供可读取的目标字段'};
     } else result[id] = {...meta,status:'ok',data,time:row.time};
   }
@@ -61,15 +62,16 @@ export function mergeProviderPage(record, page, name) {
  * onStart(focus) fires once it answers; focus(provider) brings a page waiting on a human check to the front.
  * onPartial(report) receives each source as soon as it is read; the promise resolves with the full report.
  * only (helper 1.3.2+) reads just those sources beside a running query.
+ * selfCheck (helper 1.3.7+) says the target is this browser's own exit, so the helper may also read self-only sources.
  */
-export function lookupChromePages(ip,signal,{onStart=()=>{},onPartial=()=>{},skip=[],only}={}) {
+export function lookupChromePages(ip,signal,{onStart=()=>{},onPartial=()=>{},skip=[],only,selfCheck=false}={}) {
   return new Promise((resolve,reject)=>{
     signal.throwIfAborted();
     const requestId = crypto.randomUUID();
     let started = false;
     let discover,timeout;
     const waiting = new Set();
-    const send = (kind,extra={}) => window.postMessage({channel:'egress-browser-client',kind,requestId,ip,skip,...(only ? {only} : {}),...extra},location.origin);
+    const send = (kind,extra={}) => window.postMessage({channel:'egress-browser-client',kind,requestId,ip,skip,...(only ? {only} : {}),...(selfCheck ? {selfCheck:true} : {}),...extra},location.origin);
     const resetTimeout = () => {
       clearTimeout(timeout);
       if (!waiting.size) timeout=setTimeout(()=>{send('cancel');finish(null,Error('插件 90 秒未返回进度，已取消剩余查询'));},90000);

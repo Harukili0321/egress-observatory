@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Egress 自动网页查询",
-  "version": "1.3.7",
-  "description": "读取 19 个 IP 来源；等待手动人机验证，通过后自动补充结果；逐源报告失败原因并清理临时标签。",
+  "version": "1.3.8",
+  "description": "读取 20 个 IP 来源；等待手动人机验证，通过后自动补充结果；逐源报告失败原因并清理临时标签。",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -16,7 +16,7 @@
     "https://ipregistry.co/*", "https://blackbox.ipinfo.app/*", "https://api.ipquery.io/*",
     "https://ipinfo.io/*", "https://ipdata.co/*", "https://www.abuseipdb.com/*", "https://proxycheck.io/*",
     "http://ip-api.com/*", "https://api.ipapi.is/*", "https://www.iplocate.io/*", "https://json.geoiplookup.io/*",
-    "https://app.crowdsec.net/*"
+    "https://app.crowdsec.net/*", "https://my.ippure.com/*"
   ],
   "background": {"service_worker": "background.js", "type": "module"},
   "content_scripts": [{
