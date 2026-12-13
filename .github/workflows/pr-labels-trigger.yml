@@ -1,0 +1,19 @@
+name: PR Labels Trigger
+
+# Runs on every PR event with no token permissions. Its only job is to finish,
+# which starts the PR Labels workflow (workflow_run). PR Labels is always read
+# from the default branch, so a PR that edits either workflow cannot reach the
+# write token. GitHub blocks pull_request_target on public repositories by default.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Hand off to PR Labels
+        run: echo "PR Labels runs from the default branch after this run completes."

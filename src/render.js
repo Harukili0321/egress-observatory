@@ -215,8 +215,10 @@ let pointerX, pointerY;
 
 // Each rebuilt target has a semantic key within its persistent render container.
 // Unchanged controls (including static header buttons) keep their DOM identity.
+// Ids that nameTipTargets generates are skipped: they sit on targets rebuilt with each render, including a tile
+// that holds another target (the ASN tag in its tile), so only an id written in the markup marks the container.
 function rememberTarget(el) {
-  return el && { el, root: el.closest('[id]'), key: el.dataset.focusKey };
+  return el && { el, root: el.closest('[id]:not([id^="tip-target-"])'), key: el.dataset.focusKey };
 }
 function currentTarget(target) {
   if (!target) return null;
@@ -239,12 +241,43 @@ function setTipContent(text) {
   body.textContent = rest.join('\n');
   tipNode.append(title, body);
 }
+// While a tip shows, its target points at it with aria-describedby, so a screen reader reads the tip (masked like the
+// screen) after the target's own name. Other describedby ids on the target are kept.
+let describedEl = null;
+function describe(target) {
+  if (describedEl === target) return;
+  undescribe();
+  const ids = (target.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+  if (!ids.includes('tip')) target.setAttribute('aria-describedby', [...ids, 'tip'].join(' '));
+  describedEl = target;
+}
+function undescribe() {
+  if (!describedEl) return;
+  const ids = (describedEl.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== 'tip');
+  if (ids.length) describedEl.setAttribute('aria-describedby', ids.join(' ')); else describedEl.removeAttribute('aria-describedby');
+  describedEl = null;
+}
+// Focusable cards and tags that only carry a tip are not controls (Enter does nothing), so they get no button role:
+// a tile, meter or tag becomes a named group, and a score line keeps its list-item role. Each is named by its own
+// visible text through aria-labelledby pointing at itself, so the name is masked by "隐藏 IP" exactly as the text is.
+// Links and buttons with tips already have a role and a name. Every render path goes through the observer below.
+const TIP_TARGETS = '[data-tip][tabindex="0"]:not([aria-labelledby], a[href], button, input, select, textarea, summary)';
+let tipTargetIds = 0;
+function nameTipTargets(root) {
+  const targets = [...(root.matches(TIP_TARGETS) ? [root] : []), ...root.querySelectorAll(TIP_TARGETS)];
+  for (const el of targets) {
+    if (!el.id) el.id = `tip-target-${++tipTargetIds}`;
+    if (el.tagName !== 'LI' && !el.hasAttribute('role')) el.setAttribute('role', 'group');
+    el.setAttribute('aria-labelledby', el.id);
+  }
+}
 // Shown from both the event handlers and afterRerender (which runs outside
 // initTooltips' scope), so it lives at module level.
 function showTip(target, mode) {
   tipFor = target;
   tipMode = mode;
   setTipContent(target.dataset.tip);
+  describe(target);
   const rect = target.getBoundingClientRect();
   // Keyboard focus can scroll smoothly into view over several render frames.
   tipNode.classList.toggle('on', rect.top < innerHeight && rect.bottom > 0);
@@ -258,6 +291,10 @@ export function initTooltips() {
   tipNode = document.createElement('div');
   tipNode.id = 'tip'; tipNode.setAttribute('role', 'tooltip');
   document.body.append(tipNode);
+  nameTipTargets(document.body);
+  new MutationObserver(records => {
+    for (const record of records) for (const node of record.addedNodes) if (node.nodeType === Node.ELEMENT_NODE) nameTipTargets(node);
+  }).observe(document.body, { childList: true, subtree: true });
   const pick = event => event.target.closest?.('[data-tip]');
   document.addEventListener('pointermove', event => {
     // Layout changes can put a different card under a stationary pointer.
@@ -282,6 +319,7 @@ export function initTooltips() {
 function hideTip() {
   tipFor = tipMode = null;
   tipNode.classList.remove('on');
+  undescribe();
 }
 export function beforeRerender() {
   const active = document.activeElement;
@@ -419,9 +457,11 @@ function gauge(value, { low = '高危', high = '可信', label = '' } = {}) {
     + '</span>';
 }
 
+// The tile's colour and icon are decorative (aria-hidden), so its verdict is also written out for screen readers.
+const TILE_WORD = { good: '正常', warn: '需留意', bad: '有风险', info: '仅供参考', none: '没有数据', pending: '检测中' };
 function tile({ label, level, value, sub, pts, title, wide = false }) {
   return `<div class="tile lv-${level}${pts >= 1 ? ' has-pen' : ''}${wide ? ' tile-wide' : ''}" ${title ? `tabindex="0" data-focus-key="tile:${esc(label)}" data-tip="${esc(title)}"` : ''}>
-    <div class="tile-head">${icon(level)}<span class="tile-label">${esc(label)}</span>${pen(pts)}</div>
+    <div class="tile-head">${icon(level)}<span class="tile-label">${esc(label)}</span>${TILE_WORD[level] ? `<span class="sr-only">（${TILE_WORD[level]}）</span>` : ''}${pen(pts)}</div>
     <div class="tile-value">${level === 'pending' && value === '—' ? WAIT : value}${sub ? ` <small>${sub}</small>` : ''}</div>
   </div>`;
 }
@@ -814,6 +854,9 @@ export function renderBreakdown(run, result) {
 const TYPE_SOURCES = ['ipinfo', 'ip2location', 'ipregistry', 'ipapi', 'ipapimirror', 'ipdata', 'abuseipdb', 'dbip', 'proxycheck', 'ipqs', 'ipapiis', 'iplocate', 'geoiplookup', 'iphub', 'ipquery', 'blackbox'];
 const GIVES_COMPANY = new Set(['ipinfo', 'ip2location', 'ipregistry', 'ipdata', 'ipapiis', 'iplocate', 'netcoffee']);
 const UT_LABEL = { residential: '家宽', mobile: '移动', business: '商业', hosting: '机房', education: '教育', government: '政府' };
+/** CrowdSec reputations. Known: reported, threat level not settled. No reports at all reads as unknown with an explicit "not an abuser". */
+const CROWDSEC_LABEL = { malicious: '恶意', suspicious: '可疑', known: '有上报，未定级', benign: '良性', safe: '正规服务', unknown: '信誉未知' };
+const crowdsecUnreported = d => d.reputation === 'unknown' && d.flags?.abuser === false;
 const UT_TIP = {
   residential: '运营商给家庭 / 个人用户的接入地址', mobile: '移动网络（多为运营商 NAT 共享出口）', business: '企业专线或商业宽带',
   hosting: '数据中心、云服务器、CDN 或传输网', education: '学校与科研网络', government: '政府或军方网络',
@@ -869,6 +912,7 @@ function lookupLabel(row) {
   if (row.status === 'pending') return '查询中';
   if (row.status === 'ok') return '已读取';
   const reason = row.error || row.message || '';
+  if (/出口与目标不同/.test(reason)) return '出口不同';
   if (/停止|取消/.test(reason)) return '已停止';
   if (/额度|频率|限流|429/.test(reason)) return '限流';
   if (row.status === 'skip') return /未配置/.test(reason) ? '未配置' : '已跳过';
@@ -893,7 +937,10 @@ function lookupDetail(row) {
   const labels={vpn:'VPN',proxy:'代理',tor:'Tor',hosting:'机房',relay:'中继',abuser:'滥用',crawler:'爬虫',mobile:'移动',bogon:'Bogon'};
   for(const [key,value] of Object.entries(d.flags || {}))if(typeof value==='boolean')parts.push(`${labels[key] || key}${value?'检出':'未检出'}`);
   if(d.asnType)parts.push('ASN：'+d.asnType);
-  if(!d.usageType && !d.companyType)parts.push('未提供类型');
+  if(d.reputation)parts.push(crowdsecUnreported(d) ? '社区未上报' : '信誉：'+(CROWDSEC_LABEL[d.reputation] || d.reputation));
+  if(d.behaviors?.length)parts.push('行为：'+d.behaviors.slice(0,3).join('、'));
+  if(d.classifications?.length)parts.push('分类：'+d.classifications.slice(0,3).join('、'));
+  if(!d.usageType && !d.companyType && !d.reputation)parts.push('未提供类型');
   if(row.cached)parts.push('10 分钟内缓存');
   return parts.join(' · ');
 }
@@ -964,9 +1011,10 @@ function sourceValue(id, d) {
     case 'sfs': return d.appears ? `记录 ${d.appears} 次` : '无记录';
     case 'otx': return d.benign ? '白名单 / 误报' : d.pulses ? `${d.pulses} 份威胁报告${d.lastPulse ? ` · 最近 ${d.lastPulse}` : ''}` : '无威胁报告';
     case 'netapi': return d.listedNow || d.listed30d ? [`${d.listedNow ? '48 小时内' : '30 天内'}攻击过蜜罐`, d.attack, d.lastAttack && `最近 ${d.lastAttack.slice(0, 10)}`].filter(Boolean).join(' · ') : '近 30 天未观测到攻击';
-    case 'greynoise': return d.classification === 'unseen' || d.noise === false ? '未观测到扫描' : [({ benign: '良性扫描', malicious: '恶意扫描', suspicious: '可疑扫描', unknown: '扫描' })[d.classification] || d.classification, d.name].filter(Boolean).join(' · ') || '—';
+    case 'greynoise': return d.classification === 'unseen' || d.noise === false ? '未观测到扫描' : [({ benign: '良性扫描', malicious: '恶意扫描', suspicious: '可疑扫描', unknown: '扫描' })[d.classification] || d.classification, d.actor].filter(Boolean).join(' · ') || '—';
     case 'onionoo': return d.flags.tor ? 'Tor 出口' : d.torRelay ? 'Tor 中继（非出口）' : '不在 Tor 列表';
     case 'ptr': return d.hostname || '无 PTR';
+    case 'crowdsec': return crowdsecUnreported(d) ? '社区未上报' : [CROWDSEC_LABEL[d.reputation] || d.reputation, typeof d.risk === 'number' ? `风险 ${d.risk}` : '', ...(d.behaviors || []).slice(0, 2)].filter(Boolean).join(' · ') || '—';
     case 'blackbox': {
       const category = ({ hosting: '机房', residential: '家宽', mobile: '移动', business: '商业', vpn: 'VPN', tor: 'Tor', privacy_relay: '隐私中继', bogon: '保留地址', unknown: '类型未知' })[d.classification] || '类型未知';
       return `${category} · Beta${d.spamhausListed === true ? ' · Spamhaus 标记' : ''}`;
@@ -974,6 +1022,7 @@ function sourceValue(id, d) {
     case 'netcoffee': return (d.geoSources || []).map(r => r.id+' '+(r.city || r.country || '未知')).join(' · ') || '聚合查询';
     case 'vpndetection': return [d.country, d.asn && `AS${d.asn}`, d.org, d.asnType && `ASN 类型 ${d.asnType}`, d.prefix, d.tz, d.flags?.bogon === true && '保留地址'].filter(Boolean).join(' · ');
     case 'netatlas': return [d.asn ? `AS${d.asn}` : '', d.prefix, d.city ? `${d.locationDatabase ? 'DB-IP' : '位置'} ${d.city}` : ''].filter(Boolean).join(' · ');
+    case 'ippure': return [d.country, Number.isFinite(d.sideRiskScore) ? `系数 ${d.sideRiskScore}（${ippureBand(d.sideRiskScore)}）` : '', d.aggregateUsageType ? (d.aggregateUsageType === 'residential' ? '住宅' : '机房') : '', typeof d.sideBroadcast === 'boolean' ? (d.sideBroadcast ? '广播' : '原生') : ''].filter(Boolean).join(' · ');
     case 'ipapimirror': return [d.country, d.usageType ? UT_LABEL[d.usageType] : '', '公开接口补充', d.cached ? '来源缓存' : ''].filter(Boolean).join(' · ');
     default: {
       const tags = Object.entries(d.flags || {}).filter(([, value]) => value === true).map(([key]) => key.toUpperCase());
@@ -992,6 +1041,9 @@ const tone = (level, label = '') => ({ level, label });
  * One source's own verdict, never the overall score: bad (anonymous, abusive, high risk), warn (datacenter, medium risk,
  * scanning), good (clean), info (location or registry only). Risk follows the score's action scale: ≥ 50 bad, ≥ 25 warn.
  */
+/** IPPure's own label for its 系数, in the bands ippure.com draws (each band includes its upper end). */
+const ippureBand = score => ['极度纯净', '纯净', '中性', '轻度风险', '中度风险', '极度风险'][[15, 25, 40, 50, 70].filter(end => score > end).length];
+
 function sourceTone(id, d, run) {
   const f = d.flags || {};
   const consensus = run.result?.summary?.country;
@@ -1022,8 +1074,24 @@ function sourceTone(id, d, run) {
       if (d.vulns?.length) return tone('warn', 'CVE');
       return d.ports?.length ? tone('info', '开放端口') : tone('good', '无开放端口');
     }
+    case 'crowdsec':
+      if (crowdsecUnreported(d)) return tone('good', '未上报');
+      if (f.tor || f.vpn || f.proxy || f.abuser) break;
+      if (d.reputation === 'safe' || d.reputation === 'benign') return tone('good', CROWDSEC_LABEL[d.reputation]);
+      if (d.reputation === 'known') return tone('warn', '有上报');
+      break;
     case 'ripeprefix': return d.announced ? tone('info') : tone('warn', '未宣告');
     case 'rdap': case 'riperir': case 'ipguide': case 'netatlas': return tone('info');
+    // Side evidence: IPPure's own verdict, in its own bands, on its card only; it never votes or moves the score.
+    case 'ippure': {
+      const score = d.sideRiskScore;
+      if (score > 40) return tone(score > 70 ? 'bad' : 'warn', ippureBand(score));
+      if (d.aggregateUsageType === 'hosting') return tone('warn', '机房');
+      if (d.sideBroadcast === true) return tone('warn', '广播');
+      if (score > 25) return tone('info', ippureBand(score));
+      if (Number.isFinite(score)) return tone('good', ippureBand(score));
+      return d.aggregateUsageType === 'residential' ? tone('good', '住宅') : tone('info');
+    }
   }
   // On the same action scale as the score: a vendor's own number is first put through its published thresholds.
   const rawRisk = [d.risk, d.webRiskScore, d.webRiskPercent].find(Number.isFinite);
