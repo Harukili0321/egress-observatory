@@ -4,7 +4,7 @@ import { extractProviderPage } from './page-extract.js';
 import { PAGE_PROVIDERS } from './page-providers.js';
 
 export const PAGE_SOURCES = Object.keys(PAGE_PROVIDERS).filter(id=>id!=='ipsuper');
-const fields = new Set(['country','city','region','asn','org','companyName','tz','usageType','companyType','asnType','usageDetail','connectionType','risk','trustScore','riskLabel','block','geoVote','lat','lon','noise','classification','name','lastSeen','proxyProvider','reputation','behaviors']);
+const fields = new Set(['country','city','region','asn','org','companyName','tz','usageType','companyType','asnType','usageDetail','connectionType','risk','trustScore','riskLabel','block','geoVote','lat','lon','noise','classification','name','lastSeen','proxyProvider','reputation','behaviors','classifications']);
 const types = new Set(['residential','mobile','business','hosting','education','government']);
 const reputations = new Set(['malicious','suspicious','known','benign','safe','unknown']);
 
@@ -27,7 +27,7 @@ export function readProviderReport(report, ip) {
       else if (key === 'geoVote' || key === 'noise') { if (typeof value === 'boolean') data[key] = value; }
       else if (key === 'lat' || key === 'lon') { if (typeof value === 'number' && Math.abs(value) <= (key === 'lat' ? 90 : 180)) data[key] = value; }
       else if (key === 'reputation') { if (reputations.has(value)) data[key] = value; }
-      else if (key === 'behaviors') { if (Array.isArray(value)) data[key] = value.filter(item => typeof item === 'string' && item && item.length <= 80).slice(0,6); }
+      else if (key === 'behaviors' || key === 'classifications') { if (Array.isArray(value)) data[key] = value.filter(item => typeof item === 'string' && item && item.length <= 80).slice(0,6); }
       else if (typeof value === 'string' && value.length <= 240) data[key] = value;
     }
     for (const key of ['vpn','proxy','tor','hosting','mobile','abuser','crawler','relay','resProxy','bogon']) if (typeof row.data?.flags?.[key] === 'boolean') data.flags[key] = row.data.flags[key];

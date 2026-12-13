@@ -146,7 +146,7 @@ IPOK 补充覆盖其已返回的 IPHub、vpnapi.io、Scamalytics、IPQS、ip-api
 - **有记录**：读取目标 IP 与页面一致的记录。
   - 信誉标签（Malicious / Suspicious / Known / Benign / Safe / Unknown IP）写入 `reputation`。Malicious 与 Suspicious 记为滥用；Safe（正规服务）与 Benign（无威胁）记为明确的否；Known 按 CrowdSec 的说明是“有上报，但还不能确定威胁程度”，滥用保持未知。
   - Known For 里的行为（去掉 CVE 编号，最多 6 项）写入 `behaviors`。信誉为恶意或可疑时，评分说明列出这些行为。
-  - 分类只添加阳性：含 TOR 的标签记 Tor，含 VPN 的标签记 VPN（包括 CrowdSec AI 的 “VPN or Proxy”），其他含 Proxy 的标签记代理。没有分类不算否定。
+  - 分类标题（最多 6 项）写入 `classifications`，在查询详情中展示。只有含 TOR 的分类记为 Tor 阳性。CrowdSec 的权重按直接观测计入，而 VPN 和代理分类（例如 CrowdSec AI 的 “VPN or Proxy”）是根据社区信号推断的，所以只展示、不参与 VPN 和代理投票。没有分类不算否定。
   - Location 的国家代码与 AS 名称只展示，不参与定位投票（未上报的地址也读取）。
   - 页面没有 0–100 的综合分，风险分保持未知。Crowd Confidence、首次与最近出现时间（只有相对时间）、MITRE 技术、所在屏蔽列表、被攻击国家和攻击详情暂不读取。
 

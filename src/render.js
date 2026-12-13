@@ -938,6 +938,7 @@ function lookupDetail(row) {
   if(d.asnType)parts.push('ASN：'+d.asnType);
   if(d.reputation)parts.push(crowdsecUnreported(d) ? '社区未上报' : '信誉：'+(CROWDSEC_LABEL[d.reputation] || d.reputation));
   if(d.behaviors?.length)parts.push('行为：'+d.behaviors.slice(0,3).join('、'));
+  if(d.classifications?.length)parts.push('分类：'+d.classifications.slice(0,3).join('、'));
   if(!d.usageType && !d.companyType && !d.reputation)parts.push('未提供类型');
   if(row.cached)parts.push('10 分钟内缓存');
   return parts.join(' · ');

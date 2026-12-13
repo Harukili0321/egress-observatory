@@ -260,10 +260,11 @@ export function extractProviderPage(provider, ip, raw = null, returnError = fals
       if (['malicious','suspicious'].includes(reputation)) data.flags.abuser = true;
       if (['safe','benign'].includes(reputation)) data.flags.abuser = false;
       if (behaviors.length) data.behaviors = behaviors.slice(0, 6);
-      // Classifications only add positives, e.g. "TOR exit node" and CrowdSec's AI "VPN or Proxy" label.
+      if (classes.length) data.classifications = classes.slice(0, 6);
+      // Only a TOR classification adds a positive: CrowdSec's source weight counts as a direct sighting. VPN and proxy
+      // classifications, such as the AI "VPN or Proxy" label, are inferred from community signals, so they are shown
+      // but not voted.
       if (classes.some(text => /\btor\b/i.test(text))) data.flags.tor = true;
-      if (classes.some(text => /\bvpn\b/i.test(text))) data.flags.vpn = true;
-      if (classes.some(text => /\bproxy\b/i.test(text) && !/\b(?:vpn|tor)\b/i.test(text))) data.flags.proxy = true;
     }
     data.country = country;
     data.org = org;
