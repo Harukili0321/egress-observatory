@@ -215,9 +215,10 @@ let pointerX, pointerY;
 
 // Each rebuilt target has a semantic key within its persistent render container.
 // Unchanged controls (including static header buttons) keep their DOM identity.
-// The container is searched from the parent: a target's own id (nameTipTargets gives one) is rebuilt with it.
+// Ids that nameTipTargets generates are skipped: they sit on targets rebuilt with each render, including a tile
+// that holds another target (the ASN tag in its tile), so only an id written in the markup marks the container.
 function rememberTarget(el) {
-  return el && { el, root: el.parentElement?.closest('[id]'), key: el.dataset.focusKey };
+  return el && { el, root: el.closest('[id]:not([id^="tip-target-"])'), key: el.dataset.focusKey };
 }
 function currentTarget(target) {
   if (!target) return null;
