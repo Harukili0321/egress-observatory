@@ -1,6 +1,6 @@
 # 公开查询服务的间接补充
 
-更新日期：2026-11-29。
+更新日期：2026-12-13。
 
 本站只把实际返回、且与目标 IP 一致的字段纳入结果。间接来源保留服务名称、版本或缓存时间；没有证据的原始数据库名称继续保持未确认。
 
@@ -25,6 +25,17 @@
 [官方接口说明](https://docs.vpndetection.io/api)公开 `https://api.vpndetection.io/{IP}`，无需 API key，支持 CORS，由浏览器直接查询。
 
 免 key 返回 `is_vpn`、`is_tor`、`is_relay`、`is_bogon`，以及国家、时区和 ASN（号码、名称、前缀、`asn.type`）。VPN、Tor 和中继分别以 0.8 权重投票，只有明确的布尔值计票；Bogon（保留地址）仅展示。来源卡和报告展示返回的国家、时区和 ASN 信息。这些字段不参与定位、网络归属或使用类型投票。
+
+## NetAPI Nightwatch
+
+[官方接口说明](https://netapi.com/help/api/)公开 `https://netapi.com/api-json/?method=compromised-check&value={IP}`，无需 API key，由浏览器直接查询。数据来自 NetAPI 自己运营的蜜罐传感器，按 CC BY 4.0 发布，[列表页](https://netapi.com/compromised-ips/)每小时更新。
+
+2026-12-13 实际请求：带 `Origin` 头时返回 HTTP 200 与 CORS `*`；当前列表中的地址返回 `listed_now: true`、`first_seen`、`last_seen` 和 `block_reason`（如 `NetAPI network sensors: service exploit`）；只在 30 天列表中的地址返回 `listed_now: false`、`listed_ever: true`；一个公共 DNS 解析器地址两者都是 `false`；非 IP 输入返回 `error.code = invalid_value`。
+
+- `listed_now`：48 小时内攻击过蜜罐；`listed_ever`：近 30 天内攻击过（接口说明文字为 “live list or the last 30 days”）。两者都为 `false` 只说明传感器没有看到，不当作干净证据。
+- 只收录 IPv4：IPv6 地址一律返回 `false`，页面对 IPv6 显示“仅收录 IPv4”，不发请求。
+- 评分把它当作一份按 IP 查询的攻击列表，与 FireHOL、blocklist.de 等一起计入“威胁情报列表”，见 [SCORING.md](SCORING.md)。它不投“滥用标记”票，避免同一观测重复扣分。
+- 接口限额为每个客户端 IP 每分钟 30 次、每天 1,000 次，每次检测只查一次。按 IP 查询看不到同 /24 邻居，也不参与 ASN 滥用密度。
 
 ## Net Atlas
 
@@ -52,6 +63,12 @@
 [Proxycheck](https://proxycheck.io/api/) 的 `device_estimate` 给出该地址和所在网段的设备估计，是本站判断共享的第三方数据。官方文档没有写明网段大小和统计时间窗口。地址估计为 0 表示没有观测到，不当作没人使用。本站自己的检测记录只计入在这个 IP 上做过检测的人，只能当作下限，不能单独说明 IP 是独享的。
 
 [ping0](https://ping0.cc/ip/faq) 的共享人数是过去 12 个月独立用户的估算，FAQ 没有披露具体数据来源，[API](https://ping0.cc/ip/api) 的返回字段里也没有这一项，所以本站只提供它的查询链接。
+
+## AlienVault OTX 报告时间
+
+[OTX](https://otx.alienvault.com/api) 的 `/api/v1/indicators/{IPv4|IPv6}/{IP}/general` 在 `pulse_info.pulses` 里给出每份报告的 `created` 和 `modified`。2026-12-13 实际请求：一个 Tor 出口返回 50 份报告（`count` 也是 50），按 `modified` 从新到旧排列；另一个只有 3 份报告的地址，最近一次更新在 2024 年。
+
+接口不给单个指标加入报告的时间。本站取所有报告里最近一次 `modified` 的日期：报告的更新时间不早于其中任何指标，所以只有连最近一次更新都很旧时，评分才按旧报告减轻，见 [SCORING.md](SCORING.md)。没有日期时按全额计。
 
 ## 来源网页补全
 
