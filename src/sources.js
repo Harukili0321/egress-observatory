@@ -543,6 +543,25 @@ export const SOURCES = [
     },
   },
   {
+    // Keyless with CORS: NetAPI's own honeypot sensors. They only see IPv4, so an IPv6 target is skipped, not read as clean.
+    id: 'netapi', name: 'NetAPI Nightwatch', group: 'threat', site: () => 'https://netapi.com/compromised-ips/',
+    async run(ip, ctx) {
+      if (parseIP(ip)?.v !== 4) { const error = new Error('仅收录 IPv4'); error.skip = true; throw error; }
+      const { data } = await json(`https://netapi.com/api-json/?method=compromised-check&value=${encodeURIComponent(ip)}`, ctx);
+      if (data?.error) fail(text(data.error.message) || '拒绝查询');
+      if (!data?.value) fail('未返回目标 IP');
+      checkIP(data.value, ip);
+      if (typeof data.listed_now !== 'boolean' || typeof data.listed_ever !== 'boolean') fail('未返回收录状态');
+      // listed_now: attacked a sensor in the last 48 hours; listed_ever: in the last 30 days. Not listed only means unseen.
+      // The score reads it as one more attack list next to FireHOL and blocklist.de, so it casts no abuse vote of its own.
+      return {
+        listedNow: data.listed_now, listed30d: data.listed_ever, firstSeen: text(data.first_seen), lastAttack: text(data.last_seen),
+        attack: text(data.block_reason)?.replace(/^NetAPI network sensors:\s*/i, '') || null,
+        flags: flags(), geoVote: false,
+      };
+    },
+  },
+  {
     id: 'onionoo', name: 'Tor Project', group: 'threat', site: () => 'https://metrics.torproject.org/exonerator.html',
     async run(ip, ctx) {
       // IPv4: search the whole /24 ("a.b.c." prefix) so relays next door count as neighbours.

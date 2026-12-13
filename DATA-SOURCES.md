@@ -26,6 +26,17 @@
 
 免 key 返回 `is_vpn`、`is_tor`、`is_relay`、`is_bogon`，以及国家、时区和 ASN（号码、名称、前缀、`asn.type`）。VPN、Tor 和中继分别以 0.8 权重投票，只有明确的布尔值计票；Bogon（保留地址）仅展示。来源卡和报告展示返回的国家、时区和 ASN 信息。这些字段不参与定位、网络归属或使用类型投票。
 
+## NetAPI Nightwatch
+
+[官方接口说明](https://netapi.com/help/api/)公开 `https://netapi.com/api-json/?method=compromised-check&value={IP}`，无需 API key，由浏览器直接查询。数据来自 NetAPI 自己运营的蜜罐传感器，按 CC BY 4.0 发布，[列表页](https://netapi.com/compromised-ips/)每小时更新。
+
+2026-12-13 实际请求：带 `Origin` 头时返回 HTTP 200 与 CORS `*`；当前列表中的地址返回 `listed_now: true`、`first_seen`、`last_seen` 和 `block_reason`（如 `NetAPI network sensors: service exploit`）；只在 30 天列表中的地址返回 `listed_now: false`、`listed_ever: true`；一个公共 DNS 解析器地址两者都是 `false`；非 IP 输入返回 `error.code = invalid_value`。
+
+- `listed_now`：48 小时内攻击过蜜罐；`listed_ever`：近 30 天内攻击过（接口说明文字为 “live list or the last 30 days”）。两者都为 `false` 只说明传感器没有看到，不当作干净证据。
+- 只收录 IPv4：IPv6 地址一律返回 `false`，页面对 IPv6 显示“仅收录 IPv4”，不发请求。
+- 评分把它当作一份按 IP 查询的攻击列表，与 FireHOL、blocklist.de 等一起计入“威胁情报列表”，见 [SCORING.md](SCORING.md)。它不投“滥用标记”票，避免同一观测重复扣分。
+- 接口限额为每个客户端 IP 每分钟 30 次、每天 1,000 次，每次检测只查一次。按 IP 查询看不到同 /24 邻居，也不参与 ASN 滥用密度。
+
 ## Net Atlas
 
 [官方接口说明](https://www.ipinfo.app/api/ip2country/)公开 `https://atlas.ipinfo.app/api/v2/ip/{IP}`，无需鉴权且支持 CORS，网络归属数据关联 IPtoASN/BGP。

@@ -537,11 +537,19 @@ export function score(evidence) {
   if (dnsblPts) add('abuse', 'dnsbl', '黑名单收录', Math.min(20, dnsblPts), dnsblListed.map(item => item.name).join('、'));
 
   const lists = (evidence.lists || []).filter(item => item.status === 'ok');
+  // NetAPI Nightwatch is a honeypot attack feed read per IP, so it joins the attack lists: an attack on its sensors in the
+  // last 48 hours counts like FireHOL Level 2 and blocklist.de (10), one only within the last 30 days like FireHOL Level 3 (6).
+  const netapi = sources.find(source => source.id === 'netapi');
+  if (netapi) {
+    const when = netapi.listedNow ? '48 小时内' : netapi.listed30d ? '30 天内' : '';
+    lists.push({ id: 'netapi', name: 'NetAPI Nightwatch', kind: 'attack', listed: Boolean(when), pts: netapi.listedNow ? 10 : 6,
+      detail: when && `NetAPI Nightwatch（${when}攻击过蜜罐${netapi.attack ? `：${netapi.attack}` : ''}${netapi.lastAttack ? `，最近 ${netapi.lastAttack.slice(0, 10)}` : ''}）` });
+  }
   // Several independent lists agreeing is stronger than one: the worst list counts fully, each further list adds 2.
   const attack = lists.filter(item => (item.kind === 'attack' || item.kind === 'spam') && item.listed && item.pts > 0);
   if (attack.length) {
     const pts = Math.max(...attack.map(item => item.pts)) + 2 * (attack.length - 1);
-    add('abuse', 'firehol', '威胁情报列表', pts, attack.map(item => item.name).join('、'));
+    add('abuse', 'firehol', '威胁情报列表', pts, attack.map(item => item.detail || item.name).join('、'));
   }
   const otx = sources.find(source => source.id === 'otx');
   // A pulse's last update bounds how old its entries are: once all pulses are stale the reports count for less.
@@ -707,6 +715,7 @@ export function score(evidence) {
       // For the tooltip: every attack / spam list that answered and every one that lists the IP, scored or not.
       listsChecked: threatLists.length, listed: threatLists.filter(item => item.listed).map(item => item.name),
       otx: otx ? { pulses: otx.pulses || 0, benign: Boolean(otx.benign), last: otx.lastPulse || null, ageK: otxAge.k } : null, vt: vt ? { malicious: typeof vt.vtMalicious === 'number' ? vt.vtMalicious : null, suspicious: typeof vt.vtSuspicious === 'number' ? vt.vtSuspicious : null } : null,
+      netapi: netapi ? { now: Boolean(netapi.listedNow), d30: Boolean(netapi.listed30d), attack: netapi.attack || null, first: netapi.firstSeen || null, last: netapi.lastAttack || null } : null,
       level: (abuser.E > 0 || attack.length || sfs?.appears) ? 'bad' : (abuser.of || sfs || lists.length) ? 'good' : 'none' },
     dnsbl: { listed: dnsblListed.map(item => item.name), checked: dnsbl.filter(item => item.kind !== 'tor').length, level: !dnsbl.length ? 'none' : dnsblListed.length ? 'bad' : 'good' },
     neighbours: { ...(nb || {}), level: !nb ? 'none' : nb.whole.length || nb.count >= 10 ? 'bad' : nb.count || nb.tor ? 'warn' : 'good' },

@@ -541,6 +541,14 @@ function vtLine(vt) {
   return `VirusTotal：${count(vt.malicious, '判定恶意')}、${count(vt.suspicious, '判定可疑')}`;
 }
 
+/** NetAPI's honeypot sensors: an attack in the last 48 hours or 30 days; not listed only means they did not see it. */
+function netapiLine(netapi) {
+  if (!netapi) return '';
+  if (!netapi.now && !netapi.d30) return 'NetAPI Nightwatch：近 30 天没有攻击蜜罐的记录';
+  const span = [netapi.first && `首次 ${netapi.first.slice(0, 10)}`, netapi.last && `最近 ${netapi.last.slice(0, 10)}`].filter(Boolean).join('，');
+  return `NetAPI Nightwatch：${netapi.now ? '48 小时内' : '30 天内'}攻击过蜜罐${netapi.attack ? `（${netapi.attack}）` : ''}${span ? `，${span}` : ''}`;
+}
+
 function abuseTip(abuse, ports) {
   const { abuser, sfs, otx, vt } = abuse;
   return tipOf('滥用记录：这个 IP 有没有攻击、垃圾注册等不良记录', [
@@ -548,6 +556,7 @@ function abuseTip(abuse, ports) {
     !abuse.listsChecked ? '' : abuse.listed.length ? `命中威胁列表：${names(abuse.listed)}（查了 ${abuse.listsChecked} 个）` : `${abuse.listsChecked} 个威胁列表都没有收录`,
     !sfs ? '' : sfs.appears ? `StopForumSpam：垃圾注册记录 ${sfs.appears} 次${sfs.lastseen ? `，最近 ${sfs.lastseen.slice(0, 10)}` : ''}` : 'StopForumSpam：没有垃圾注册记录',
     !otx ? '' : otx.benign ? 'AlienVault OTX：列为白名单 / 误报' : otx.pulses ? `AlienVault OTX：${otx.pulses} 份威胁报告提及${otx.last ? `，最近更新 ${otx.last}` : ''}${otx.ageK < 1 ? `，报告较旧，按 ${Math.round(otx.ageK * 100)}% 计` : ''}` : 'AlienVault OTX：没有威胁报告提及',
+    netapiLine(abuse.netapi),
     vtLine(vt),
     ports.vulns ? `Shodan：推断出 ${ports.vulns} 个已知漏洞（见「开放端口」）` : '',
   ]);
@@ -954,6 +963,7 @@ function sourceValue(id, d) {
     case 'shodan': return d.unseen ? '未被扫描' : (d.ports.length ? `${d.tags.join(' ') || '端口'} ${d.ports.slice(0, 3).join(', ')}` : '无开放端口') + (d.vulns?.length ? ` · ${d.vulns.length} 个 CVE` : '');
     case 'sfs': return d.appears ? `记录 ${d.appears} 次` : '无记录';
     case 'otx': return d.benign ? '白名单 / 误报' : d.pulses ? `${d.pulses} 份威胁报告${d.lastPulse ? ` · 最近 ${d.lastPulse}` : ''}` : '无威胁报告';
+    case 'netapi': return d.listedNow || d.listed30d ? [`${d.listedNow ? '48 小时内' : '30 天内'}攻击过蜜罐`, d.attack, d.lastAttack && `最近 ${d.lastAttack.slice(0, 10)}`].filter(Boolean).join(' · ') : '近 30 天未观测到攻击';
     case 'greynoise': return d.classification === 'unseen' || d.noise === false ? '未观测到扫描' : [({ benign: '良性扫描', malicious: '恶意扫描', suspicious: '可疑扫描', unknown: '扫描' })[d.classification] || d.classification, d.name].filter(Boolean).join(' · ') || '—';
     case 'onionoo': return d.flags.tor ? 'Tor 出口' : d.torRelay ? 'Tor 中继（非出口）' : '不在 Tor 列表';
     case 'ptr': return d.hostname || '无 PTR';
@@ -998,6 +1008,8 @@ function sourceTone(id, d, run) {
       const stale = d.lastPulse && Date.now() - Date.parse(d.lastPulse) > 365 * 864e5;
       return d.benign ? tone('good', '白名单') : d.pulses && stale ? tone('warn', '旧报告') : d.pulses >= 3 ? tone('bad', '多份报告') : d.pulses ? tone('warn', '有报告') : tone('good', '无报告');
     }
+    // Like any attack list: a listing is bad whatever its age, an absence only means the sensors did not see the address.
+    case 'netapi': return d.listedNow ? tone('bad', '48 小时内攻击') : d.listed30d ? tone('bad', '30 天内攻击') : tone('good', '未观测到');
     case 'greynoise':
       if (d.classification === 'malicious') return tone('bad', '恶意扫描');
       if (d.classification === 'unseen' || d.noise === false) return tone('good', '未观测到');
