@@ -803,7 +803,7 @@ export function renderBreakdown(run, result) {
 const TYPE_SOURCES = ['ipinfo', 'ip2location', 'ipregistry', 'ipapi', 'ipapimirror', 'ipdata', 'abuseipdb', 'dbip', 'proxycheck', 'ipqs', 'ipapiis', 'iplocate', 'geoiplookup', 'iphub', 'ipquery', 'blackbox'];
 const GIVES_COMPANY = new Set(['ipinfo', 'ip2location', 'ipregistry', 'ipdata', 'ipapiis', 'iplocate', 'netcoffee']);
 const UT_LABEL = { residential: '家宽', mobile: '移动', business: '商业', hosting: '机房', education: '教育', government: '政府' };
-/** CrowdSec reputations. Known: reported, threat level not settled. A 404 reads as unknown with an explicit "not an abuser". */
+/** CrowdSec reputations. Known: reported, threat level not settled. No reports at all reads as unknown with an explicit "not an abuser". */
 const CROWDSEC_LABEL = { malicious: '恶意', suspicious: '可疑', known: '有上报，未定级', benign: '良性', safe: '正规服务', unknown: '信誉未知' };
 const crowdsecUnreported = d => d.reputation === 'unknown' && d.flags?.abuser === false;
 const UT_TIP = {
