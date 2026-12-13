@@ -38,7 +38,7 @@ Egress 联合 20 多个 IP 数据库、16 个 DNS 黑名单、17 个威胁、代
 | --- | --- |
 | IP 情报库 | IPinfo（权重最高）、Proxycheck、ip-api.com、IP2Location、DB-IP（经后端）；IPLocate、GeoIPLookup、TechnikNews IPgeo（主来源失败时补充）；可选 IPQualityScore、Scamalytics、IPRegistry、IPData、vpnapi.io、IPHub、GetIPIntel、AbuseIPDB（需各自 key）；IPQuery、VPNDetection、ipapi.is、IPinfo、ipwho.is、IP.SB、ipleak（MaxMind）、GeoJS、ipapi.co、iplocation.net、FreeIPAPI、GeoLite2（RIPEstat）、Blackbox v3 beta、Cloudflare（仅本机） |
 | 注册与路由 | RDAP（各 RIR）、ip.guide、Net Atlas（IPtoASN / DB-IP City Lite）、RIR 分配记录、RIPEstat 前缀 / 路由 / RPKI、PeeringDB、RDAP autnum |
-| 威胁与扫描 | Shodan InternetDB（端口与代理标签）、StopForumSpam、Tor Project Onionoo、AlienVault OTX、PTR 反查；可选 GreyNoise、CrowdSec CTI、VirusTotal、AbuseIPDB（CrowdSec 未配置 key 时由浏览器扩展读取结果页） |
+| 威胁与扫描 | Shodan InternetDB（端口与代理标签）、StopForumSpam、NetAPI Nightwatch（蜜罐，IPv4）、Tor Project Onionoo、AlienVault OTX、PTR 反查；可选 GreyNoise、CrowdSec CTI、VirusTotal、AbuseIPDB（CrowdSec 未配置 key 时由浏览器扩展读取结果页） |
 | 黑名单 | SpamCop、Barracuda、PSBL、Mailspike、UCEPROTECT、GBUdb、NordSpam、JustSpam、SEM、SPFBL、0spam、InterServer、blocklist.de、S5H、DroneBL、dan.me.uk Tor（经 DNS-over-HTTPS） |
 | 列表 | FireHOL Level 1/2/3、IPsum（≥3 个黑名单）、blocklist.de、GreenSnow、CyberCrime、ET 已入侵主机、CINS Army、BotScout、StopForumSpam 7 天、DShield 攻击网段、公开 SOCKS / HTTPS 代理、Tor 出口、X4BNet 机房段与 VPN 段（IPv4） |
 | 邻居与 ASN 信誉 | 同 /24 其他地址的上榜数、整段是否被列入、同段 Tor 中继；整个 ASN 宣告空间的滥用密度与全网平均之比 |
@@ -50,7 +50,7 @@ Egress 联合 20 多个 IP 数据库、16 个 DNS 黑名单、17 个威胁、代
 
 ## 评分
 
-评分以安全为主：IP 自身记录、邻居和 ASN 信誉权重最高；基准 92 分，正面证据最多加 10 分。IP 本身与连接实测的加分、扣分分开列出；证据不足或可能误判的项标 ?，按比例计，信誉好的运营商 ASN 会少量减轻 IP 本身的数据库标记。开启国内外分流、且代理端也解析了测试域名时，国内 DNS 的解析记为“分流解析”，只轻度扣分。完整规则见 [SCORING.md](SCORING.md)。
+评分以安全为主：IP 自身记录、邻居和 ASN 信誉权重最高；基准 92 分，正面证据最多加 10 分。IP 本身与连接实测的加分、扣分分开列出；证据不足或可能误判的项标 ?，按比例计，信誉好的运营商 ASN 会少量减轻 IP 本身的数据库标记。开启国内外分流、且代理端也解析了测试域名时，国内 DNS 的解析记为“分流解析”，只轻度扣分。各家欺诈分先按厂商自己公布的放行、验证、拦截阈值折算到同一刻度再综合，扣分随档位加重；移动网络的多人共用出口和邻居上榜按运营商 NAT 减轻，长期没有更新的威胁报告按时间减轻。完整规则见 [SCORING.md](SCORING.md)。
 
 **ASN 交叉核对**作为低权重提示：IP 被数据库标成家宽，但宣告它的 ASN 被推断为机房或 CDN，会单独扣分并在“ASN 一致性”里说明原因；骨干网只提示、不扣分；子分配给其他公司、近期登记或由 IP 租赁平台管理的地址段标为“租赁 / 转售”。
 
