@@ -954,7 +954,8 @@ export function renderLookupStatus(run) {
   const server = Object.values(run.pageLookups || {});
   const parts = [];
   if(chrome.version)parts.push(`插件 ${ok}/${chrome.total || rows.length || '…'}`+(chrome.active?' 查询中':''));
-  else parts.push('未连接插件');
+  // Helpers up to 1.3.8 only match the site's address before the GitHub account was renamed, so they stay silent here.
+  else parts.push(location.hostname === 'harukili0321.github.io' ? '未连接插件（v1.3.8 及更早版本只匹配旧网址，需更新至 v1.3.9）' : '未连接插件');
   if(waiting)parts.push(`${waiting} 个待验证`);
   if(failed)parts.push(`${failed} 个失败`);
   if(chrome.error)parts.push(chrome.error);

@@ -1,7 +1,7 @@
 {
   "background": {"service_worker": null, "scripts": ["background.js"]},
   "content_scripts": [{
-    "matches": ["https://blackslience-reaper.github.io/egress-observatory/*", "http://127.0.0.1/*", "http://localhost/*"],
+    "matches": ["https://harukili0321.github.io/egress-observatory/*", "http://127.0.0.1/*", "http://localhost/*"],
     "js": ["bridge.js"],
     "run_at": "document_idle"
   }],

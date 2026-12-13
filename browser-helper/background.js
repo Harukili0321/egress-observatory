@@ -13,7 +13,7 @@ const pause = ms => new Promise(resolve=>setTimeout(resolve,ms));
 function allowed(sender) {
   if (!sender.tab || !sender.url) return false;
   const url = new URL(sender.url);
-  return url.origin === 'https://blackslience-reaper.github.io' && url.pathname.startsWith('/egress-observatory/')
+  return url.origin === 'https://harukili0321.github.io' && url.pathname.startsWith('/egress-observatory/')
     || ['http://127.0.0.1:4187','http://localhost:4187'].includes(url.origin);
 }
 

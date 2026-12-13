@@ -1,6 +1,6 @@
 # 安全问题报告
 
-请通过 [GitHub 私密漏洞报告](https://github.com/BlackSlience-Reaper/egress-observatory/security/advisories/new) 提交可能泄漏密钥、Cookie、真实 IP、浏览器会话或允许越权读取网页的问题。普通功能问题使用 Issue 模板。
+请通过 [GitHub 私密漏洞报告](https://github.com/Harukili0321/egress-observatory/security/advisories/new) 提交可能泄漏密钥、Cookie、真实 IP、浏览器会话或允许越权读取网页的问题。普通功能问题使用 Issue 模板。
 
 报告写明受影响的页面或扩展版本、复现入口、操作、实际影响和已脱敏的证据。使用文档保留地址描述请求；密钥、订阅链接、Cookie 和授权头不放进公开 Issue、PR、截图或导出报告。
 

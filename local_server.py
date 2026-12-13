@@ -12,7 +12,7 @@ from provider_pages import launch_options, lookup_proxy, lookup_sources
 
 ROOT = Path(__file__).resolve().parent
 LOCAL = "http://127.0.0.1:4187"
-ORIGINS = {LOCAL, "http://localhost:4187", "https://blackslience-reaper.github.io"}
+ORIGINS = {LOCAL, "http://localhost:4187", "https://harukili0321.github.io"}
 LOCKS = {name: threading.Lock() for name in ("ipsuper", "ipinfo", "sources")}
 CACHES = {name: {} for name in LOCKS}
 
