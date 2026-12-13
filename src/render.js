@@ -391,7 +391,7 @@ export function renderHero(run, result, view) {
   renderRing(result, g);
   $('verdict').innerHTML = `
     <div class="verdict-head"><span class="verdict-label tone-${g.tone}">${esc(g.label)}</span>
-      <span class="confidence c-${result.confidence.level}" tabindex="0" data-focus-key="confidence" data-tip="评分可信程度&#10;成功来源 ${result.confidence.sources} 个；匿名类字段 ${result.confidence.anonSources} 个来源">置信度${{ high: '高', medium: '中', low: '低' }[result.confidence.level]}</span>
+      <span class="confidence c-${result.confidence.level}" tabindex="0" data-focus-key="confidence" data-tip="评分可信程度&#10;计分来源 ${result.confidence.sources} 个${result.confidence.side ? `（另有 ${result.confidence.side} 个旁证不计分）` : ''}；匿名类字段 ${result.confidence.anonSources} 个来源">置信度${{ high: '高', medium: '中', low: '低' }[result.confidence.level]}</span>
       ${pending ? `<span class="pending-note">${icon('pending')}正在等待 ${pending} 个第三方来源返回，分数可能还会变化</span>` : ''}</div>
     <p class="verdict-text">${esc(result.verdict)}</p>
     ${scoreGroups(run, result)}`;
@@ -1178,7 +1178,7 @@ export function renderProgress(run, result) {
   $('progress').style.width = `${Math.round(done / all * 100)}%`;
   $('progress').parentElement.classList.toggle('done', done === all);
   $('status').textContent = done === all
-    ? `${result.confidence.sources} 个来源返回了结果 · ${new Date(run.startedAt).toLocaleString('zh-CN', { hour12: false })}`
+    ? `${result.confidence.sources + (result.confidence.side || 0)} 个来源返回了结果 · ${new Date(run.startedAt).toLocaleString('zh-CN', { hour12: false })}`
     : `正在检测 · 已完成 ${done} / ${all}`;
 }
 
