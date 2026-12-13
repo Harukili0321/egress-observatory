@@ -2,7 +2,7 @@
 import { esc, countryName, maskIP, maskText, formatOffset, zoneOffset } from './util.js';
 import { SOURCES } from './sources.js';
 import { DNSBLS, CIDR_LISTS } from './blocklists.js';
-import { CATEGORIES, TYPE_LABEL, UNSURE, AI_BLOCKED } from './score.js';
+import { CATEGORIES, TYPE_LABEL, UNSURE, AI_BLOCKED, calibrateRisk } from './score.js';
 import { EGRESS_SERVICES } from './probes.js';
 import { captchaConfig } from './captcha.js';
 import { mock } from './mock.js';
@@ -15,6 +15,8 @@ const $ = id => document.getElementById(id);
 const MIN_HELPER_VERSION = '1.3.3';
 /** First helper version with each optional feature. */
 const HELPER_FEATURES = {retry:'1.3.3'};
+/** First helper version that reads each newer source; an older helper simply never returns it. */
+const HELPER_SOURCES = {ippure:'1.3.7'};
 
 const storeLink = store => {
   const listing = document.createElement('a');
@@ -179,8 +181,11 @@ function nativeTag(result) {
   const country = result.summary.country;
   const share = n.nativeShare ?? (n.native ? 1 : 0);
   const parts = [{ value: 'native', share }, { value: 'broadcast', share: 1 - share }].sort((a, b) => b.share - a.share);
-  const labels = (value, mixed) => value === 'native' ? (mixed ? '原生' : '原生 IP') : (mixed ? `广播·${n.regCountry === country ? n.regVotes.find(item => item.value !== country)?.value : n.regCountry}` : `广播 IP · 注册地 ${n.regCountry}`);
-  const lines = ['IP 原生性：注册国家与定位国家是否一致', `定位国家 ${country}`, ...n.regVotes.map(item => `注册地 ${item.value}：${item.by.join('、')}`), certaintyLine(n.certainty)];
+  // The registration country that differs from the location, if any: a verdict alone (IPPure) names none.
+  const other = n.regCountry === country ? n.regVotes.find(item => item.value !== country)?.value : n.regCountry;
+  const labels = (value, mixed) => value === 'native' ? (mixed ? '原生' : '原生 IP') : (mixed ? (other ? `广播·${other}` : '广播') : (other ? `广播 IP · 注册地 ${other}` : '广播 IP'));
+  const lines = ['IP 原生性：注册国家与定位国家是否一致', `定位国家 ${country}`, ...n.regVotes.map(item => `注册地 ${item.value}：${item.by.join('、')}`),
+    ...(n.broadcastVotes || []).map(vote => `${vote.by} 判定为${vote.value ? '广播' : '原生'}（按其定位 ${country}）`), certaintyLine(n.certainty)];
   return mixTag({ key: 'native', parts, labels, certainty: n.certainty, tip: lines.join('\n') });
 }
 
@@ -492,7 +497,8 @@ function torTip(tor) {
 function riskTip(risk) {
   if (!risk.entries.length) return '';
   return tipOf('欺诈分数：各来源给这个 IP 的风险评分，0 最干净，100 风险最高', [
-    risk.entries.map(entry => `${entry.by} ${entry.v}`).join(' · '),
+    risk.entries.map(entry => `${entry.by} ${entry.raw ?? entry.v}${entry.raw !== undefined && entry.raw !== entry.v ? ` → ${entry.v}` : ''}`).join(' · '),
+    risk.entries.some(entry => entry.raw !== undefined && entry.raw !== entry.v) ? '各家刻度不同，按各自公布的阈值折算到同一刻度：0–25 放行，25–50 人机验证，50–75 加强验证，75 以上拒绝' : '',
     `卡片上的 ${risk.value} 由这 ${risk.entries.length} 个分数综合而来`,
   ]);
 }
@@ -800,7 +806,7 @@ export function renderBreakdown(run, result) {
 
 // ---------- multi-source IP type matrix ----------
 
-const TYPE_SOURCES = ['ipinfo', 'ip2location', 'ipregistry', 'ipapi', 'ipapimirror', 'ipdata', 'abuseipdb', 'dbip', 'proxycheck', 'ipqs', 'ipapiis', 'iplocate', 'geoiplookup', 'iphub', 'ipquery', 'blackbox'];
+const TYPE_SOURCES = ['ipinfo', 'ip2location', 'ipregistry', 'ipapi', 'ipapimirror', 'ipdata', 'abuseipdb', 'dbip', 'proxycheck', 'ipqs', 'ipapiis', 'iplocate', 'geoiplookup', 'iphub', 'ipquery', 'blackbox', 'ippure'];
 const GIVES_COMPANY = new Set(['ipinfo', 'ip2location', 'ipregistry', 'ipdata', 'ipapiis', 'iplocate', 'netcoffee']);
 const UT_LABEL = { residential: '家宽', mobile: '移动', business: '商业', hosting: '机房', education: '教育', government: '政府' };
 const UT_TIP = {
@@ -842,7 +848,7 @@ export function renderTypes(run) {
     <tbody>
       <tr><th scope="row">使用类型</th>${ids.map(id => `<td>${markClash(typeCell(run.sources[id], 'usageType', id), run.sources[id], 'usageType', run)}</td>`).join('')}</tr>
       <tr><th scope="row">公司类型</th>${ids.map(id => `<td>${markClash(typeCell(run.sources[id], 'companyType', id), run.sources[id], 'companyType', run)}</td>`).join('')}</tr>
-      ${run.chrome?.version ? `<tr class="chrome-type-row"><th scope="row">插件</th>${ids.map(id=>{const row=run.chrome.rows[id];const failed=row?.status === 'error' && !row.challenge && run.chrome.retry;const retry=failed && chromeCanRetry(run.chrome.version);const tip=row ? lookupDetail(row)+(retry ? ' · 点击重新读取' : failed ? ` · 更新插件至 v${HELPER_FEATURES.retry} 后可点击重试` : '') : run.chrome.active ? '排队中' : '此版本插件未返回该来源';return `<td><button type="button" class="lookup-cell ${row?.status === 'ok' ? 'lookup-ok' : row?.challenge ? 'lookup-wait' : retry ? 'lookup-retry' : ''}" ${retry ? `data-chrome-retry="${esc(id)}"` : 'data-lookup-details'} data-focus-key="chrome:${esc(id)}" data-tip="${esc(tip)}" aria-label="${esc((PAGE_PROVIDERS[id]?.name || id)+(retry ? ' 插件重新读取' : ' 插件查询详情'))}">${row ? lookupLabel(row) : run.chrome.active ? '排队' : '未返回'}</button></td>`;}).join('')}</tr>` : ''}
+      ${run.chrome?.version ? `<tr class="chrome-type-row"><th scope="row">插件</th>${ids.map(id=>{const row=run.chrome.rows[id];const failed=row?.status === 'error' && !row.challenge && run.chrome.retry;const retry=failed && chromeCanRetry(run.chrome.version);const older=!row && HELPER_SOURCES[id] && versionBefore(run.chrome.version,HELPER_SOURCES[id]);const tip=row ? lookupDetail(row)+(retry ? ' · 点击重新读取' : failed ? ` · 更新插件至 v${HELPER_FEATURES.retry} 后可点击重试` : '') : older ? `更新插件至 v${HELPER_SOURCES[id]} 后可读取` : run.chrome.active ? '排队中' : '此版本插件未返回该来源';return `<td><button type="button" class="lookup-cell ${row?.status === 'ok' ? 'lookup-ok' : row?.challenge ? 'lookup-wait' : retry ? 'lookup-retry' : ''}" ${retry ? `data-chrome-retry="${esc(id)}"` : 'data-lookup-details'} data-focus-key="chrome:${esc(id)}" data-tip="${esc(tip)}" aria-label="${esc((PAGE_PROVIDERS[id]?.name || id)+(retry ? ' 插件重新读取' : ' 插件查询详情'))}">${row ? lookupLabel(row) : older ? '需更新' : run.chrome.active ? '排队' : '未返回'}</button></td>`;}).join('')}</tr>` : ''}
     </tbody></table>
     <p class="muted small type-summary">使用：${esc(tally('usageType'))} · 公司：${esc(tally('companyType'))}${filled.length ? ` · 补充 ${filled.length} 项` : ''}</p>`;
   renderLookupStatus(run);
@@ -858,6 +864,7 @@ function lookupLabel(row) {
   if (row.status === 'pending') return '查询中';
   if (row.status === 'ok') return '已读取';
   const reason = row.error || row.message || '';
+  if (/出口与目标不同/.test(reason)) return '出口不同';
   if (/停止|取消/.test(reason)) return '已停止';
   if (/额度|频率|限流|429/.test(reason)) return '限流';
   if (row.status === 'skip') return /未配置/.test(reason) ? '未配置' : '已跳过';
@@ -963,6 +970,7 @@ function sourceValue(id, d) {
     case 'vpndetection': return [d.country, d.asn && `AS${d.asn}`, d.org, d.asnType && `ASN 类型 ${d.asnType}`, d.prefix, d.tz, d.flags?.bogon === true && '保留地址'].filter(Boolean).join(' · ');
     case 'netatlas': return [d.asn ? `AS${d.asn}` : '', d.prefix, d.city ? `${d.locationDatabase ? 'DB-IP' : '位置'} ${d.city}` : ''].filter(Boolean).join(' · ');
     case 'ipapimirror': return [d.country, d.usageType ? UT_LABEL[d.usageType] : '', '公开接口补充', d.cached ? '来源缓存' : ''].filter(Boolean).join(' · ');
+    case 'ippure': return [d.country, typeof d.risk === 'number' ? `系数 ${d.risk}` : '', d.usageType ? UT_LABEL[d.usageType] : '', typeof d.broadcast === 'boolean' ? (d.broadcast ? '广播' : '原生') : ''].filter(Boolean).join(' · ');
     default: {
       const tags = Object.entries(d.flags || {}).filter(([, value]) => value === true).map(([key]) => key.toUpperCase());
       return [d.country, typeof d.risk === 'number' ? `风险 ${d.risk}` : '', ...tags].filter(Boolean).join(' · ');
@@ -978,7 +986,8 @@ const tone = (level, label = '') => ({ level, label });
 
 /**
  * One source's own verdict, never the overall score: bad (anonymous, abusive, high risk), warn (datacenter, medium risk,
- * scanning), good (clean), info (location or registry only). Risk thresholds follow the score: ≥ 70 bad, ≥ 35 warn.
+ * scanning), good (clean), info (location or registry only). Risk thresholds follow the score: ≥ 70 bad, ≥ 35 warn,
+ * after a vendor listed in RISK_SCALES is put through its published bands.
  */
 function sourceTone(id, d, run) {
   const f = d.flags || {};
@@ -1007,7 +1016,8 @@ function sourceTone(id, d, run) {
     case 'ripeprefix': return d.announced ? tone('info') : tone('warn', '未宣告');
     case 'rdap': case 'riperir': case 'ipguide': case 'netatlas': return tone('info');
   }
-  const risk = [d.risk, d.webRiskScore, d.webRiskPercent].find(Number.isFinite);
+  const rawRisk = [d.risk, d.webRiskScore, d.webRiskPercent].find(Number.isFinite);
+  const risk = Number.isFinite(rawRisk) ? calibrateRisk(id, rawRisk) : rawRisk;
   const use = d.usageType || d.type || d.aggregateUsageType;
   if (f.tor) return tone('bad', 'Tor');
   if (f.proxy) return tone('bad', '代理');
@@ -1019,6 +1029,8 @@ function sourceTone(id, d, run) {
   if (f.relay) return tone('warn', '隐私中继');
   if (f.crawler) return tone('warn', '爬虫');
   if (f.hosting || use === 'hosting') return tone('warn', '机房');
+  // A source's own broadcast verdict (IPPure) is a hint, like the score's native item.
+  if (d.broadcast === true) return tone('warn', '广播');
   if (Number.isFinite(risk)) return tone('good', '低风险');
   // A home label the detection contradicts (same rule as the type matrix) is not a clean answer.
   if ((use === 'residential' || use === 'isp' || use === 'mobile') && homeClash(run, 'usageType')) return tone('warn', use === 'mobile' ? '移动存疑' : '家宽存疑');
