@@ -165,7 +165,8 @@ function voteText(t, verb = '来源命中') {
 function okSources(evidence) {
   return Object.entries(evidence.sources || {})
     .filter(([, source]) => source && source.status === 'ok' && source.data)
-    .map(([id, source]) => ({ id, name: source.name || id, ...source.data }));
+    // The source's own id and name go last, so a data field with the same key cannot replace them in votes and reasons.
+    .map(([id, source]) => ({ ...source.data, id, name: source.name || id }));
 }
 
 function flagVotes(sources, flag) {
@@ -615,7 +616,7 @@ export function score(evidence) {
   if (native && nativeCertainty >= 0.7) plus('native', '原生 IP', 0.5, '注册地与定位一致');
   if (asnInfo.rpki === 'valid') plus('rpki', 'RPKI 有效', 0.5, '路由宣告有 ROA 背书，不像被劫持的地址');
   const greynoise = sources.find(source => source.id === 'greynoise');
-  if (greynoise?.riot) plus('riot', '已知良性服务', 1, `GreyNoise RIOT：${greynoise.name || '常见商业服务'}`);
+  if (greynoise?.riot) plus('riot', '已知良性服务', 1, `GreyNoise RIOT：${greynoise.actor || '常见商业服务'}`);
   if (botShare !== null && botShare <= 0.2) plus('asn-human', '人类流量为主', 1, botText);
   const sharing = sharingOf(seen, devices, anonAny >= 0.5 || tor.E >= 0.5 || anonFlags.relay.E >= 0.5 || ipType === 'mobile');
   if (sharing.low) plus('sharers', sharing.tier === '疑似独享' ? '疑似独享' : '共享人数少', 2, `Proxycheck 估计该地址约 ${sharing.address} 台设备、同网段约 ${sharing.subnet} 台；${seen ? sharersText : '本次没有取到本站检测记录'}`);

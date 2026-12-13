@@ -22,7 +22,7 @@ async function json(url, ctx, options) {
   return result;
 }
 
-const EXTRA_KEYS = ['noise', 'riot', 'classification', 'name', 'reputation', 'behaviors', 'block', 'probability', 'riskLabel', 'vtMalicious', 'vtSuspicious', 'vtReputation',
+const EXTRA_KEYS = ['noise', 'riot', 'classification', 'reputation', 'behaviors', 'block', 'probability', 'riskLabel', 'vtMalicious', 'vtSuspicious', 'vtReputation',
   'asnType', 'resProxy', 'satellite', 'anycast', 'privacyService', 'activeVpn', 'activeTor', 'abuseVelocity', 'connectionType', 'reports', 'lastReported'];
 
 function workerRecord(data, ip) {
@@ -46,6 +46,8 @@ function workerRecord(data, ip) {
   }
   if (data.devices) out.devices = { address: num(data.devices.address), subnet: num(data.devices.subnet) };
   if (data.lastSeen) out.lastSeen = text(data.lastSeen);
+  // GreyNoise sends the scanner or RIOT service as `name`; keep it as `actor` so it never replaces the source's own name.
+  if (typeof data.name === 'string') out.actor = text(data.name);
   for (const key of EXTRA_KEYS) {
     const value = data[key];
     if (typeof value === 'string') out[key] = text(value);
