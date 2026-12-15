@@ -35,7 +35,8 @@ const state = {
   fx: FALLBACK_FX, fxLive: null,
   currency: stored('egress-vps-currency') === 'USD' ? 'USD' : 'CNY',
   backend: null,
-  counts: {}, reviewSummary: {}, latestReviews: [],
+  // null until read; a failed read sets the flag, so the page says 读取失败 instead of showing 0.
+  counts: null, countsFailed: false, reviewSummary: null, reviewsFailed: false, latestReviews: [],
   bench: { items: [], next: null, seq: 0, loaded: false },
   recentYabs: null,
   yabs: null,
@@ -103,7 +104,7 @@ function renderPlans() {
   $('plan-status').textContent = `显示 ${rows.length} / ${allPlans.length} 个方案，月价按${state.currency === 'CNY' ? '人民币' : '美元'}折算。`;
   const merchants = MERCHANTS.filter(m => (!f.q || searchable(m).includes(f.q) || m.plans.some(plan => searchable(m, plan).includes(f.q))) && (!f.use || m.use === f.use))
     .sort((a, b) => (a.group === b.group ? a.name.localeCompare(b.name, 'zh-CN') : a.group === 'cn' ? -1 : 1));
-  $('merchant-grid').innerHTML = view.merchantCards(merchants, { counts: state.counts, reviews: state.reviewSummary });
+  $('merchant-grid').innerHTML = view.merchantCards(merchants, { counts: state.counts || {}, reviews: state.reviewSummary || {} });
   for (const button of document.querySelectorAll('[data-cur]')) button.setAttribute('aria-pressed', String(button.dataset.cur === state.currency));
   const fx = state.fx;
   $('fx-note').textContent = state.fxLive === false
@@ -112,12 +113,14 @@ function renderPlans() {
 }
 
 function renderStats() {
-  const totals = Object.values(state.counts).reduce((sum, item) => ({ yabs: sum.yabs + (item.yabs || 0), route: sum.route + (item.route || 0) }), { yabs: 0, route: 0 });
-  const reviews = Object.values(state.reviewSummary).reduce((sum, item) => sum + (item.count || 0), 0);
   const live = hasRoute('vps-results');
+  const total = (data, key) => Object.values(data).reduce((sum, item) => sum + (item[key] || 0), 0);
+  // — without the route, … while reading, 读取失败 after an error: a count that was not read is never shown as 0.
+  const shown = (data, failed, key) => (!live ? '—' : data ? total(data, key) : failed ? '读取失败' : '…');
   const cell = (value, label) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
   $('vps-stats').innerHTML = cell(MERCHANTS.length, '收录商家') + cell(allPlans.length, '方案')
-    + cell(live ? totals.yabs : '—', '访客跑分') + cell(live ? totals.route : '—', '线路报告') + cell(hasRoute('vps-results') ? reviews : '—', '访客评价');
+    + cell(shown(state.counts, state.countsFailed, 'yabs'), '访客跑分') + cell(shown(state.counts, state.countsFailed, 'route'), '线路报告')
+    + cell(shown(state.reviewSummary, state.reviewsFailed, 'count'), '访客评价');
 }
 
 // ---------- Merchant dialog ----------
@@ -141,6 +144,7 @@ async function openMerchant(id) {
   $('dlg-visitor').innerHTML = view.visitorBlock({
     results: results.ok ? results.data?.results : [],
     reviews: reviews?.ok ? reviews.data : null,
+    reviewsError: reviews && !reviews.ok ? rateNote(reviews) || `读取失败：${reviews.error}` : null,
     error: results.ok ? null : rateNote(results) || `访客数据读取失败：${results.error}`,
   });
 }
@@ -231,7 +235,11 @@ function comparisonsFor(data, selfId) {
 async function loadBench(reset = false) {
   const note = backendNote('vps-results', '跑分列表');
   if (note) { $('bench-body').innerHTML = `<tr><td colspan="8" class="empty">${esc(note)}</td></tr>`; $('bench-more').hidden = true; return; }
-  if (reset) { state.bench.items = []; state.bench.next = null; }
+  if (reset) {
+    // Clear at once: if this read fails, the table must not keep showing the previous filter's results.
+    state.bench.items = []; state.bench.next = null;
+    $('bench-body').innerHTML = ''; $('bench-more').hidden = true;
+  }
   const seq = ++state.bench.seq;
   $('bench-status').textContent = '读取中…';
   const result = await api.listResults({ kind: 'yabs', merchant: $('bench-merchant').value || undefined, limit: 20, before: reset ? undefined : state.bench.next || undefined });
@@ -240,7 +248,7 @@ async function loadBench(reset = false) {
   state.bench.items.push(...(result.data?.results || []));
   state.bench.next = result.data?.next ?? null;
   state.bench.loaded = true;
-  if (result.data?.counts) { state.counts = result.data.counts; renderStats(); }
+  if (result.data?.counts) { state.counts = result.data.counts; state.countsFailed = false; renderStats(); }
   $('bench-body').innerHTML = view.benchRows(state.bench.items, merchantName);
   $('bench-more').hidden = !state.bench.next;
   $('bench-status').textContent = state.bench.items.length ? `共显示 ${state.bench.items.length} 份。` : '';
@@ -410,12 +418,18 @@ async function loadReviews() {
   const result = await api.listReviews(merchant || undefined);
   if (seq !== state.reviews.seq) return;
   $('rv-status').textContent = '';
-  if (!result.ok) { $('rv-summary').innerHTML = `<p class="muted small">${esc(rateNote(result) || `读取失败：${result.error}`)}</p>`; return; }
+  if (!result.ok) {
+    // Clear the list too: after a filter change it would otherwise still show the previous merchant's reviews.
+    $('rv-summary').innerHTML = `<p class="muted small">${esc(rateNote(result) || `读取失败：${result.error}`)}</p>`;
+    $('rv-list').innerHTML = '';
+    return;
+  }
   state.reviews.loaded = true;
   if (merchant) {
     $('rv-summary').innerHTML = view.reviewSummary(result.data, merchantName(merchant));
   } else {
     state.reviewSummary = result.data?.summary || {};
+    state.reviewsFailed = false;
     renderStats();
     const top = Object.entries(state.reviewSummary).sort((a, b) => b[1].count - a[1].count).slice(0, 8)
       .map(([id, item]) => `<li><button type="button" class="linkish" data-review-pick="${esc(id)}">${esc(merchantName(id))}</button> <span class="sub-inline">${item.count} 条 · ${Number(item.rating).toFixed(1)} 分</span></li>`).join('');
@@ -508,12 +522,18 @@ const updateCount = () => { $('rvf-count').textContent = `${$('rvf-body').value.
 // ---------- Feeds ----------
 
 const escapeRe = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const matchers = MERCHANTS.flatMap(m => [m.name, ...(m.aliases || [])].map(alias => ({ m, alias: String(alias || '').trim() })))
+const namesOf = m => [...new Set([m.name, ...(m.aliases || [])].map(alias => String(alias || '').trim()).filter(Boolean))];
+// A name that two merchants share cannot tell which one a title means, so it matches neither.
+const owners = new Map();
+for (const m of MERCHANTS) for (const key of new Set(namesOf(m).map(alias => alias.toLowerCase()))) owners.set(key, (owners.get(key) || 0) + 1);
+const matchers = MERCHANTS.flatMap(m => namesOf(m).map(alias => ({ m, alias })))
+  .filter(({ alias }) => owners.get(alias.toLowerCase()) === 1)
   .filter(({ alias }) => (/[一-龥]/.test(alias) ? alias.length >= 2 : alias.replace(/[^A-Za-z0-9]/g, '').length >= 3))
   // Latin names must stand as whole words. Chinese text runs straight into Latin words ("搬瓦工MEGABOX"), so a Chinese alias
   // matches anywhere.
   .map(({ m, alias }) => ({ m, re: new RegExp(/[一-龥]/.test(alias) ? escapeRe(alias) : `(?<![A-Za-z0-9])${escapeRe(alias)}(?![A-Za-z0-9])`, 'i') }));
-const matchMerchant = title => matchers.find(item => item.re.test(title || ''))?.m || null;
+/** Every merchant a title names (a post can compare several), at most three. */
+const matchMerchants = title => [...new Set(matchers.filter(item => item.re.test(title || '')).map(item => item.m))].slice(0, 3);
 
 async function loadFeeds() {
   const note = backendNote('vps-feeds', '社区动态');
@@ -531,8 +551,8 @@ function renderFeeds() {
   const data = state.feeds.data;
   if (!data) return;
   const onlyMatched = $('feed-match').checked;
-  const items = (data.items || []).filter(item => state.feeds.sources.has(item.source) && (!onlyMatched || matchMerchant(item.title)));
-  $('feed-list').innerHTML = view.feedItems(items.slice(0, 120), matchMerchant);
+  const items = (data.items || []).filter(item => state.feeds.sources.has(item.source) && (!onlyMatched || matchMerchants(item.title).length));
+  $('feed-list').innerHTML = view.feedItems(items.slice(0, 120), matchMerchants);
   const failures = Object.entries(data.sources || {}).filter(([, info]) => !info.ok && !info.stale).map(([source]) => view.feedSourceNames[source] || source);
   const stale = Object.entries(data.sources || {}).filter(([, info]) => info.stale).map(([source]) => view.feedSourceNames[source] || source);
   $('feed-status').textContent = [`${items.length} 条`, failures.length ? `读取失败：${failures.join('、')}` : '', stale.length ? `使用缓存：${stale.join('、')}` : ''].filter(Boolean).join(' · ');
@@ -584,8 +604,14 @@ async function loadBackendState() {
     : { ok: false, error: rateNote(health) || health.error };
   renderStats(); renderCommand();
   const tasks = [];
-  if (hasRoute('vps-results')) tasks.push(api.listResults({ limit: 1 }).then(result => { if (result.ok && result.data?.counts) state.counts = result.data.counts; }));
-  if (hasRoute('vps-results')) tasks.push(api.listReviews().then(result => { if (result.ok) { state.reviewSummary = result.data?.summary || {}; state.latestReviews = result.data?.reviews || []; } }));
+  if (hasRoute('vps-results')) {
+    tasks.push(api.listResults({ limit: 1 }).then(result => {
+      if (result.ok && result.data?.counts) { state.counts = result.data.counts; state.countsFailed = false; } else state.countsFailed = true;
+    }));
+    tasks.push(api.listReviews().then(result => {
+      if (result.ok) { state.reviewSummary = result.data?.summary || {}; state.reviewsFailed = false; state.latestReviews = result.data?.reviews || []; } else state.reviewsFailed = true;
+    }));
+  }
   await Promise.all(tasks);
   renderStats(); renderPlans();
   if (state.tab === 'bench') loadBench(true);

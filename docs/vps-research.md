@@ -63,7 +63,7 @@ ASN 持有者名称取自 RIPEstat `as-overview`（2026-12-15）。
 
 ### 跳点前缀
 
-traceroute 里的骨干路由器地址大多没有 ASN 标注，需要按前缀归属。下表按 RIPEstat `network-info` 与 `announced-prefixes`（2026-12-15）核对，页面按最长前缀匹配；NextTrace、mtr 输出里已有的 `AS` 标注优先于前缀表。
+traceroute 里的骨干路由器地址大多没有 ASN 标注，需要按前缀归属。下表按 RIPEstat `network-info` 与 `announced-prefixes`（2026-12-15）核对，页面按最长前缀匹配。IPv4 跳点命中前缀表时以前缀表为准，不看工具的 `AS` 标注：工具按 BGP 宣告标注，会把骨干段标成别的 ASN，例如 `219.158.192.0/18` 会标成 AS4808。没命中时才用 NextTrace、mtr 的标注，其中 AS4134、AS4837、AS9808 同时宣告省网，只记为省网。IPv6 只看标注。
 
 | 前缀 | 归属 | 依据 |
 | --- | --- | --- |

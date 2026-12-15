@@ -130,7 +130,7 @@ export function merchantDialog(m, { currency, fx, visitor }) {
 }
 
 /** Visitor data block inside the merchant dialog. */
-export function visitorBlock({ results, reviews, error }) {
+export function visitorBlock({ results, reviews, reviewsError, error }) {
   if (error) return `<p class="muted small">${esc(error)}</p>`;
   const yabs = (results || []).filter(item => item.kind === 'yabs');
   const routes = (results || []).filter(item => item.kind === 'route');
@@ -144,7 +144,8 @@ export function visitorBlock({ results, reviews, error }) {
   const latestRoutes = routes.slice(0, 3).map(item => `<a href="#r=${esc(item.id)}">${esc([item.location || item.plan, dateOnly(item.created)].filter(Boolean).join(' · ') || item.id)}</a>`).join('；');
   parts.push(`<p class="small"><strong>访客线路报告</strong>：${routes.length ? `${routes.length} 份 · ${routeSummary}<br><span class="sub-inline">最近：</span>${latestRoutes}` : '暂无'}</p>`);
   parts.push(`<p class="small"><strong>访客跑分</strong>：${yabs.length ? yabs.slice(0, 5).map(item => `<a href="#r=${esc(item.id)}">${esc(item.location || item.plan || item.id)}</a> <span class="sub-inline">${esc(item.geekbench ? `GB${item.geekbench.version} ${item.geekbench.single}/${item.geekbench.multi}` : '无 Geekbench')}</span>`).join('；') : '暂无'}</p>`);
-  if (reviews?.count) parts.push(`<p class="small"><strong>访客评价</strong>：${reviews.count} 条，平均 ${esc(Number(reviews.rating).toFixed(1))} 分 · <a href="#reviews" data-review-merchant>查看</a></p>`);
+  if (reviewsError) parts.push(`<p class="small"><strong>访客评价</strong>：${esc(reviewsError)}</p>`);
+  else if (reviews?.count) parts.push(`<p class="small"><strong>访客评价</strong>：${reviews.count} 条，平均 ${esc(Number(reviews.rating).toFixed(1))} 分 · <a href="#reviews" data-review-merchant>查看</a></p>`);
   else parts.push('<p class="small"><strong>访客评价</strong>：暂无 · <a href="#reviews" data-review-merchant>写第一条</a></p>');
   return parts.join('');
 }
@@ -293,8 +294,8 @@ const SOURCE_NAMES = { let: 'LowEndTalk', nodeseek: 'NodeSeek', v2ex: 'V2EX', me
 export function feedItems(items, matcher) {
   if (!items.length) return '<li class="empty">没有符合条件的动态。</li>';
   return items.map(item => {
-    const match = matcher(item.title);
-    return `<li><span class="feed-src">${esc(SOURCE_NAMES[item.source] || item.source)}</span>${link(item.url, item.title)}${match ? ` <button type="button" class="linkish small" data-merchant="${esc(match.id)}">${esc(match.name)}</button>` : ''}<span class="sub-inline">${esc(item.published ? beijingTime(item.published) : '')}</span></li>`;
+    const buttons = matcher(item.title).map(m => ` <button type="button" class="linkish small" data-merchant="${esc(m.id)}">${esc(m.name)}</button>`).join('');
+    return `<li><span class="feed-src">${esc(SOURCE_NAMES[item.source] || item.source)}</span>${link(item.url, item.title)}${buttons}<span class="sub-inline">${esc(item.published ? beijingTime(item.published) : '')}</span></li>`;
   }).join('');
 }
 export const feedSourceNames = SOURCE_NAMES;
