@@ -687,7 +687,8 @@ async function loadPatrol() {
     patrol.until = Date.now() + seconds * 1000;
     setTimeout(renderPatrol, seconds * 1000 + 50);
   }
-  if (result.ok) addRecords(result.data?.nodes);
+  // After a failed read the readings in hand still age, so the board is drawn again either way.
+  if (result.ok) addRecords(result.data?.nodes); else refreshBoard();
   renderPatrol();
 }
 
