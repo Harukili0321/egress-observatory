@@ -212,6 +212,26 @@ function fromBacktrace(lines) {
 const IPV4_TOKEN = /(?:^|[^\d.])((?:\d{1,3}\.){3}\d{1,3})(?![\d.])/g;
 const IPV6_TOKEN = /(?:^|[^0-9a-f:])([0-9a-f]{0,4}(?::[0-9a-f]{0,4}){2,7})(?![0-9a-f:])/gi;
 
+// An AS label on its own or in brackets ("AS4809", "[AS4809]"), not part of a host name such as "ae0.as4134.example".
+const AS_LABEL = /(?:^|[\s[(/])AS(\d{1,10})(?=$|[\s\]),/])/gi;
+
+/**
+ * Every address on one line with the AS label that belongs to it. traceroute prints up to three answers on a TTL line
+ * ("5  192.0.2.1 [AS4809]  1 ms 198.51.100.1 [AS4134]  2 ms"), so a label goes with the address before it; a label in
+ * front of the first address (mtr -z prints "AS4809 192.0.2.1") goes with that address.
+ */
+function lineHosts(line) {
+  const found = [];
+  const collect = pattern => { for (const match of line.matchAll(pattern)) { const parsed = parseIP(match[1]); if (parsed) found.push({ ip: parsed.ip, at: match.index + match[0].indexOf(match[1]) }); } };
+  collect(IPV4_TOKEN);
+  if (!found.length) collect(IPV6_TOKEN);
+  return found.map((item, index) => {
+    const segment = line.slice(index ? item.at : 0, found[index + 1]?.at ?? line.length);
+    const asns = [...new Set([...segment.matchAll(AS_LABEL)].map(match => asnToken(match[1])).filter(Boolean))];
+    return { ip: item.ip, asn: asns.length === 1 ? asns[0] : null };
+  });
+}
+
 function fromText(lines) {
   const byTtl = new Map();
   let current = null;
@@ -219,18 +239,21 @@ function fromText(lines) {
     const line = raw.replace(/\t/g, ' ');
     if (/traceroute to|tracing route|^\s*host:|^\s*start:/i.test(line)) continue;
     const numbered = line.match(/^\s*(\d{1,3})(?:\.\|--|\.(?!\d)|[)\]|:]|\s)/);
-    const ips = [];
-    for (const match of line.matchAll(IPV4_TOKEN)) { const parsed = parseIP(match[1]); if (parsed) ips.push(parsed.ip); }
-    if (!ips.length) for (const match of line.matchAll(IPV6_TOKEN)) { const parsed = parseIP(match[1]); if (parsed) ips.push(parsed.ip); }
-    const asns = [...line.matchAll(/\bAS(\d{1,10})\b/gi)].map(match => asnToken(match[1])).filter(Boolean);
+    const hosts = lineHosts(line);
     if (numbered) current = Number(numbered[1]);
-    else if (!(current && /^\s{2,}/.test(line) && ips.length)) continue;
-    if (!ips.length) continue;
-    if (!byTtl.has(current)) byTtl.set(current, []);
-    byTtl.get(current).push({ ip: ips[0], asn: asns.length === 1 ? asns[0] : null });
+    else if (!(current && /^\s{2,}/.test(line) && hosts.length)) continue;
+    if (!hosts.length) continue;
+    // One entry per address and TTL: the same router answering twice (or printed as name and address) is one host.
+    if (!byTtl.has(current)) byTtl.set(current, new Map());
+    const seen = byTtl.get(current);
+    for (const host of hosts) {
+      const known = seen.get(host.ip);
+      if (!known) seen.set(host.ip, host);
+      else if (!known.asn && host.asn) known.asn = host.asn;
+    }
   }
   if (!byTtl.size) return null;
-  return [{ hops: [...byTtl].sort((a, b) => a[0] - b[0]).map(([ttl, hosts]) => hop(ttl, hosts)) }];
+  return [{ hops: [...byTtl].sort((a, b) => a[0] - b[0]).map(([ttl, hosts]) => hop(ttl, [...hosts.values()])) }];
 }
 
 /**
