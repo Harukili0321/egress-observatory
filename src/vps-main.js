@@ -9,7 +9,7 @@ import { parseTraceInput, classifyTrace, traceRows, fromGlobalping, routeTier, m
 import { normalizeYabs, extractYabsJson, compareToRecent, yabsCommand, validLabel } from './vps-bench.js';
 import * as api from './vps-api.js';
 import * as view from './vps-views.js';
-import { esc } from './util.js';
+import { esc, maskText } from './util.js';
 
 const $ = id => document.getElementById(id);
 const byId = new Map(MERCHANTS.map(m => [m.id, m]));
@@ -373,19 +373,24 @@ async function runProbe(type) {
   const body = type === 'ping'
     ? { type: 'ping', target: target.target, inProgressUpdates: true, locations: api.chinaLocations(carriers, 2), measurementOptions: { packets: 16, ...options } }
     : { type: 'mtr', target: target.target, inProgressUpdates: true, locations: api.chinaLocations(carriers, 1), measurementOptions: { packets: 4, ...options } };
+  const label = type === 'ping' ? '三网 Ping' : '去程追踪';
+  // Drop the previous target's table now: if this request fails, it must not stay under the new input.
+  $('gp-out').innerHTML = '';
+  // Each table names the address it measured, masked like the hops, so it stays tied to it after the input changes.
+  const caption = `<p class="small muted">${label} · 目标 <span class="mono">${esc(maskText(target.target))}</span> · ${view.beijingTime(started)}（北京时间）</p>`;
   $('gp-cancel').hidden = false;
   $('gp-ping').disabled = true; $('gp-mtr').disabled = true;
-  $('gp-status').textContent = `已发起${type === 'ping' ? '三网 Ping' : '去程追踪'}，测量时间 ${view.beijingTime(started)}（北京时间，${peak}）…`;
+  $('gp-status').textContent = `已发起${label}，测量时间 ${view.beijingTime(started)}（北京时间，${peak}）…`;
   const head = type === 'ping'
     ? '<thead><tr><th>探针</th><th class="num">丢包</th><th class="num">平均</th><th class="num">最低 / 最高</th><th class="num">抖动</th><th class="num">收到 / 发出</th></tr></thead>'
     : '';
   const render = measurement => {
     if (seq !== state.gp.seq) return;
-    if (type === 'ping') { $('gp-out').innerHTML = `<div class="table-wrap"><table class="vps-table">${head}<tbody>${view.pingRows(measurement)}</tbody></table></div>`; return; }
+    if (type === 'ping') { $('gp-out').innerHTML = `${caption}<div class="table-wrap"><table class="vps-table">${head}<tbody>${view.pingRows(measurement)}</tbody></table></div>`; return; }
     const traces = fromGlobalping(measurement?.results || []) || [];
     const rows = traces.map(trace => ({ ...classifyTrace(trace, { direction: 'outbound', carrier: trace.carrier }), city: [trace.probe.city, trace.probe.state].filter(Boolean).join(' · ') }));
     const hops = traces.map(trace => `<details><summary>${esc([trace.probe.city, trace.probe.network].filter(Boolean).join(' · ') || '探针')} 的跳点（境外 → 国内）</summary>${view.hopList(traceRows(trace, { direction: 'outbound' }))}</details>`).join('');
-    $('gp-out').innerHTML = `<div class="table-wrap"><table class="vps-table"><thead><tr><th>探针</th><th>运营商</th><th>去程线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">应答跳数</th></tr></thead><tbody>${view.routeResultRows(rows)}</tbody></table></div>${hops}`;
+    $('gp-out').innerHTML = `${caption}<div class="table-wrap"><table class="vps-table"><thead><tr><th>探针</th><th>运营商</th><th>去程线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">应答跳数</th></tr></thead><tbody>${view.routeResultRows(rows)}</tbody></table></div>${hops}`;
   };
   const result = await api.runGlobalping(body, { signal: controller.signal, onUpdate: render });
   if (seq !== state.gp.seq) return;
