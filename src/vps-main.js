@@ -10,7 +10,7 @@ import { parseTraceInput, classifyTrace, traceRows, fromGlobalping, routeTier, m
 import { normalizeYabs, extractYabsJson, compareToRecent, yabsCommand, validLabel } from './vps-bench.js';
 import * as api from './vps-api.js';
 import * as view from './vps-views.js';
-import { initBoard, loadBoard, addRecords, renderBoard, openNode, closeNode } from './vps-board.js';
+import { initBoard, loadBoard, addRecords, refresh as refreshBoard, renderBoard, openNode, closeNode } from './vps-board.js';
 import { esc, maskText } from './util.js';
 
 const $ = id => document.getElementById(id);
@@ -38,6 +38,8 @@ const state = {
   currency: stored('egress-vps-currency') === 'USD' ? 'USD' : 'CNY',
   backend: null,
   board: null,
+  // Reading the patrol: the last failure, and after a 429 the time until which it must not be read.
+  patrol: { busy: false, error: null, limited: false, until: 0 },
   // null until read; a failed read sets the flag, so the page says 读取失败 instead of showing 0.
   counts: null, countsFailed: false, reviewSummary: null, reviewsFailed: false, latestReviews: [],
   bench: { items: [], next: null, seq: 0, loaded: false },
@@ -675,18 +677,50 @@ function fillMerchantSelects() {
 
 /** Live patrol samples. Reading them also lets the backend run its next patrol step, so an open page reads again. */
 async function loadPatrol() {
+  const { patrol } = state;
+  if (patrol.busy || patrol.until > Date.now()) return;
+  patrol.busy = true; renderPatrol();
   const result = await api.getNodes();
+  Object.assign(patrol, { busy: false, error: result.ok ? null : result.error, limited: result.status === 429, until: 0 });
+  if (patrol.limited) {
+    const seconds = Math.min(result.retryAfter || 60, 3600);
+    patrol.until = Date.now() + seconds * 1000;
+    setTimeout(renderPatrol, seconds * 1000 + 50);
+  }
   if (result.ok) addRecords(result.data?.nodes);
+  renderPatrol();
 }
+
+/** Why the board is not showing live readings, with a way to read them again; hidden while everything works. */
+function renderPatrol() {
+  const { patrol, backend } = state;
+  const wait = Math.ceil((patrol.until - Date.now()) / 60000);
+  const reason = !backend ? '' : !hasRoute('vps-nodes') ? backendNote('vps-nodes', '巡检数据')
+    : patrol.limited ? `巡检读取太频繁，已暂停${wait > 0 ? `，约 ${wait} 分钟后可再读` : ''}。` : patrol.error ? `巡检读取失败：${patrol.error}。` : '';
+  const note = $('nb-note');
+  note.hidden = !reason;
+  if (!reason) return;
+  $('nb-note-text').textContent = reason + (state.board?.last ? `当前是 ${view.beijingTime(state.board.last).slice(5)} 的读数。` : '');
+  const button = note.querySelector('button');
+  // A backend without this endpoint will not have it a moment later either.
+  button.hidden = Boolean(backend.ok && !hasRoute('vps-nodes'));
+  button.disabled = patrol.busy || wait > 0;
+  button.textContent = patrol.busy ? '读取中…' : '重新读取';
+}
+
 const PATROL_MS = 5 * 60_000;
-setInterval(() => { if (!document.hidden && state.tab === 'plans' && hasRoute('vps-nodes')) loadPatrol(); }, PATROL_MS);
+setInterval(() => {
+  if (document.hidden || state.tab !== 'plans') return;
+  // After a 429 only the reader starts the next read.
+  if (hasRoute('vps-nodes') && !state.patrol.limited) loadPatrol(); else refreshBoard();
+}, PATROL_MS);
 
 async function loadBackendState() {
   const health = await api.getHealth();
   state.backend = health.ok
     ? { ok: true, routes: Array.isArray(health.data?.routes) ? health.data.routes : [], apiVersion: health.data?.apiVersion ?? null }
     : { ok: false, error: rateNote(health) || health.error };
-  renderStats(); renderCommand();
+  renderStats(); renderCommand(); renderPatrol();
   // A preview or trace made while /health was pending still says 正在连接后端: redo its submit state and comparison.
   updateYabsSubmit();
   if (updateRouteSubmit()) $('route-submit-box').open = true;
@@ -720,6 +754,7 @@ function wire() {
     if (merchant) { event.preventDefault(); location.hash = `m=${merchant.dataset.merchant}`; return; }
     const cur = event.target.closest('[data-cur]');
     if (cur) { state.currency = cur.dataset.cur; store('egress-vps-currency', state.currency); renderPlans(); renderBoard(); return; }
+    if (event.target.closest('[data-patrol]')) { if (state.backend?.ok) loadPatrol(); else loadBackendState(); return; }
     if (event.target.closest('[data-close]')) { $('merchant-dialog').close(); return; }
     const reviewLink = event.target.closest('[data-review-merchant]');
     if (reviewLink && state.dialog.id) { $('rv-merchant').value = state.dialog.id; $('rvf-merchant').value = state.dialog.id; state.reviews.loaded = true; loadReviews(); return; }
@@ -765,7 +800,7 @@ function init() {
   wire();
   initBoard({
     merchants: byId, money: () => ({ currency: state.currency, fx: state.fx }),
-    onStats: stats => { state.board = stats; renderStats(); },
+    onStats: stats => { state.board = stats; renderStats(); renderPatrol(); },
     probe: ip => { $('gp-target').value = ip; location.hash = 'route'; showTab('route'); $('gp-target').scrollIntoView({ block: 'center' }); runProbe('mtr'); },
   });
   renderPlans(); renderStats(); renderCommand(); updateCount();

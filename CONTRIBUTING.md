@@ -125,7 +125,7 @@ python -m playwright install chromium
 
 模拟模式只接受文档保留地址。输入框里填的任何文档保留地址都会被当作本机出口：出口识别、连接实测等 fixture 都改用这个地址回答，所以每个地址都能看到连接实测。地址栏加 `&self=0`（或点横幅上的“改为检测别人的 IP”）则保持场景自己的出口，输入其他地址时显示“检测别人的 IP”的页面。新增数据源时要在 fixture 里补上回答：没有 fixture 的请求一律返回 404，并在控制台打印警告，不会发到外网。
 
-VPS 测评页有自己的模拟入口 <http://127.0.0.1:4187/vps.html?mock=1>，同样只在 `localhost` / `127.0.0.1` 生效。后端、Globalping 和 Frankfurter 都由 `src/vps-fixtures.js` 回答，评价提交跳过人机验证。`scenario` 可选 `normal`（默认）、`old`（后端还没有 VPS 接口，节点榜只显示快照）、`down`（后端无法连接）、`ratelimit`（提交与 Globalping 返回 429）。Globalping 的目标请填域名：页面在发出前就会拒绝文档保留地址。
+VPS 测评页有自己的模拟入口 <http://127.0.0.1:4187/vps.html?mock=1>，同样只在 `localhost` / `127.0.0.1` 生效。后端、Globalping 和 Frankfurter 都由 `src/vps-fixtures.js` 回答，评价提交跳过人机验证。`scenario` 可选 `normal`（默认）、`old`（后端还没有 VPS 接口，节点榜只显示快照）、`down`（后端无法连接）、`ratelimit`（提交、巡检读取与 Globalping 返回 429）。Globalping 的目标请填域名：页面在发出前就会拒绝文档保留地址。
 
 维护者在本机运行后端时，可以加 `?api=http://127.0.0.1:端口` 让 VPS 页改用它（只在本地页面生效）；要提交评价，再加 `&captchaTest=1`。
 

@@ -12,6 +12,8 @@ export const SLOTS = 24;
 const WINDOW = 12;
 /** A carrier that has been missing from the patrols for longer than this has no current reading. */
 const STALE_MS = 7 * 3600e3;
+/** Four missed patrols: the readings are still shown, with their time, but no longer say whether the node is up now. */
+const OLD_MS = 12 * 3600e3;
 
 const REGION_NAMES = {
   'US-W': '美西', 'US-C': '美中', 'US-E': '美东', HK: '香港', JP: '日本', SG: '新加坡', TW: '台湾', KR: '韩国', DE: '德国', NL: '荷兰', GB: '英国', FR: '法国',
@@ -71,7 +73,8 @@ export function describeNode(node, record, merchant) {
   }
   const measured = CARRIER_KEYS.map(key => carriers[key]).filter(Boolean);
   const answered = measured.filter(item => item.avg !== null);
-  const status = !measured.length ? 'unknown' : !answered.length ? 'down' : answered.length < measured.length || measured.some(item => item.loss >= 10) ? 'degraded' : 'up';
+  const old = measured.length > 0 && Date.now() - pings.at(-1).at > OLD_MS;
+  const status = !measured.length ? 'unknown' : old ? 'old' : !answered.length ? 'down' : answered.length < measured.length || measured.some(item => item.loss >= 10) ? 'degraded' : 'up';
   const risk = Number.isFinite(attrs.risk) ? attrs.risk : null;
   const codes = Object.values(node.routes || {}).filter(Boolean);
   return {

@@ -11,6 +11,7 @@ const $ = id => document.getElementById(id);
 const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 const MAX_COMPARE = 4;
+const FILE_TIMEOUT = 15000;
 
 const board = {
   list: [], records: {}, nodes: [], byId: new Map(), merchants: new Map(), failed: false, loaded: false,
@@ -28,7 +29,7 @@ const scoreTone = value => (value === null ? 'none' : value >= 80 ? 'great' : va
 const riskTone = value => (value >= 66 ? 'bad' : value >= 33 ? 'warn' : 'good');
 const percent = value => `${+Number(value).toFixed(1)}%`;
 const msText = value => (value === null ? '超时' : `${Math.round(value)}`);
-const STATUS = { up: '可达', degraded: '有丢包或单网不通', down: '不可达', unknown: '待测' };
+const STATUS = { up: '可达', degraded: '有丢包或单网不通', down: '不可达', old: '读数超过 12 小时', unknown: '待测' };
 const IP_TYPES = { hosting: '机房', isp: '家宽', residential: '家宽', business: '商业', mobile: '移动网络', education: '教育网' };
 
 function ago(at) {
@@ -92,6 +93,7 @@ function nodeItem(node) {
       <div class="nb-name"><i class="dot d-${node.status}" title="${STATUS[node.status]}"></i><button type="button" class="nb-open" data-open="${esc(node.id)}">${esc(node.merchantName)}</button><span class="nb-place">${esc(regionName(node.region))}</span></div>
       <div class="nb-title" title="${esc(node.title)}">${esc(node.title)}</div>
       <div class="nb-addr"><button type="button" class="nb-ip" data-copy="${esc(node.ip)}" title="复制 IP">${esc(node.ip)}</button>${node.asn ? `<span title="${esc(node.org || '')}">${esc(node.asn)}${node.org ? ` ${esc(node.org)}` : ''}</span>` : ''}</div>
+      ${node.status === 'old' ? `<div class="nb-old">${clock(node.pings.at(-1).at)} 的读数</div>` : ''}
     </div>
     <div class="nb-nets">${CARRIER_KEYS.map(key => carrierCell(node, key)).join('')}</div>
     <div class="nb-ipq"><div class="nb-tags">${nativeTag(node)}${claims(node)}</div>${node.risk === null ? '' : `<div class="nb-risk"><span>IP 风险</span><span class="meter m-${riskTone(node.risk)}"><i style="width:${Math.max(3, Math.min(100, node.risk))}%"></i></span><b>${Math.round(node.risk)}%</b></div>`}</div>
@@ -164,10 +166,11 @@ function paintBoard() {
   renderTray();
 }
 
-function refresh() {
+/** Draw everything again from the records in hand; what counts as old depends on the current time. */
+export function refresh() {
   rebuild();
   renderBoard();
-  const measured = board.nodes.filter(node => node.status !== 'unknown');
+  const measured = board.nodes.filter(node => !['unknown', 'old'].includes(node.status));
   board.onStats({
     nodes: board.nodes.length, merchants: new Set(board.nodes.map(node => node.merchant)).size,
     up: measured.filter(node => node.status !== 'down').length, measured: measured.length,
@@ -176,23 +179,31 @@ function refresh() {
   if (board.open) renderDrawer();
 }
 
-/** Take in patrol records ({ id: { ip, attrs, pings } }); samples from different places are joined by time. */
-export function addRecords(records) {
+/**
+ * Take in patrol records ({ id: { ip, attrs, pings } }); samples from different places are joined by time. The
+ * published snapshot only fills gaps: it can arrive after the live records and must not replace them.
+ */
+export function addRecords(records, { snapshot = false } = {}) {
   for (const [id, record] of Object.entries(records || {})) {
     const old = board.records[id];
     const same = old && old.ip === record.ip;
-    board.records[id] = { ip: record.ip, attrs: record.attrs || (same ? old.attrs : null), pings: mergePings(same ? old.pings : [], record.pings || []) };
+    if (snapshot && old && !same) continue;
+    const attrs = same ? old.attrs : null;
+    board.records[id] = { ip: record.ip, attrs: (snapshot ? attrs || record.attrs : record.attrs || attrs) || null, pings: mergePings(same ? old.pings : [], record.pings || []) };
   }
   refresh();
 }
 
 export async function loadBoard() {
-  const read = async path => { const response = await fetch(path, { cache: 'no-cache' }); if (!response.ok) throw new Error(String(response.status)); return response.json(); };
-  board.failed = false;
-  const [list, snapshot] = await Promise.allSettled([read('./data/vps-nodes.json'), read('./data/vps-snapshot.json')]);
+  const read = async path => { const response = await fetch(path, { cache: 'no-cache', signal: AbortSignal.timeout(FILE_TIMEOUT) }); if (!response.ok) throw new Error(String(response.status)); return response.json(); };
+  board.failed = false; board.loaded = false;
+  renderBoard();
+  // The snapshot is optional, so the list never waits for it.
+  read('./data/vps-snapshot.json').then(data => addRecords(data?.nodes, { snapshot: true }), () => { /* live records or 待测 */ });
+  const list = await read('./data/vps-nodes.json').catch(() => null);
   board.loaded = true;
-  if (list.status === 'fulfilled' && Array.isArray(list.value?.nodes)) board.list = list.value.nodes; else board.failed = true;
-  addRecords(snapshot.status === 'fulfilled' ? snapshot.value?.nodes : {});
+  if (Array.isArray(list?.nodes)) board.list = list.nodes; else board.failed = true;
+  refresh();
 }
 
 // ---------- Drawer ----------

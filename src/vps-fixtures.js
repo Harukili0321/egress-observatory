@@ -212,6 +212,7 @@ function backend(url, method, scenario) {
     for (const item of reviews) { summary[item.merchant] ||= { count: 0, total: 0 }; summary[item.merchant].count += 1; summary[item.merchant].total += item.rating; }
     return json(200, { status: 'ok', summary: Object.fromEntries(Object.entries(summary).map(([id, item]) => [id, { count: item.count, rating: item.total / item.count }])), reviews });
   }
+  if (path === '/v1/vps/nodes' && scenario === 'ratelimit') return limited;
   if (path === '/v1/vps/nodes') return json(200, { status: 'ok', nodes: nodeRecords(16, 0), lastPatrol: hoursAgo(0.3), intervalSeconds: 10800 });
   if (path === '/v1/vps/feeds') return json(200, { status: 'ok', ...feeds });
   return json(404, { status: 'error', errorCode: 'not-found', error: '没有这个接口' });
