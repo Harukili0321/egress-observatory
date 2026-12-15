@@ -170,6 +170,8 @@ function paintBoard() {
 export function refresh() {
   rebuild();
   renderBoard();
+  // Records can arrive before the node list; until it is read there is nothing to count.
+  if (!board.loaded) { board.onStats(null); return; }
   const measured = board.nodes.filter(node => !['unknown', 'old'].includes(node.status));
   board.onStats({
     nodes: board.nodes.length, merchants: new Set(board.nodes.map(node => node.merchant)).size,

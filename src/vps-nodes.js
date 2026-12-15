@@ -85,7 +85,8 @@ export function describeNode(node, record, merchant) {
     asn: attrs.asn || null, org: attrs.org || null, ipType: attrs.type || null, registry: attrs.registry || null,
     // 原生: the block is registered in the country where the node stands; otherwise it is announced from elsewhere.
     native: attrs.registry ? attrs.registry === node.cc : null,
-    latency: answered.length >= 2 ? mean(answered.map(item => item.median)) : null,
+    // A carrier that times out leaves no overall latency: the other two must not make the node look fast.
+    latency: answered.length >= 2 && answered.length === measured.length ? mean(answered.map(item => item.median)) : null,
     loss: measured.length ? mean(measured.map(item => item.meanLoss)) : null,
     codes, premium: codes.some(code => routeTier(code) === 'premium'), score: scoreNode(carriers, risk),
   };
