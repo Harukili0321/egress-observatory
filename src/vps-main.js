@@ -681,23 +681,28 @@ async function loadPatrol() {
   if (patrol.busy || patrol.until > Date.now()) return;
   patrol.busy = true; renderPatrol();
   const result = await api.getNodes();
-  Object.assign(patrol, { busy: false, error: result.ok ? null : result.error, limited: result.status === 429, until: 0 });
-  if (patrol.limited) {
-    const seconds = Math.min(result.retryAfter || 60, 3600);
-    patrol.until = Date.now() + seconds * 1000;
-    setTimeout(renderPatrol, seconds * 1000 + 50);
-  }
+  settlePatrol(result);
   // After a failed read the readings in hand still age, so the board is drawn again either way.
   if (result.ok) addRecords(result.data?.nodes); else refreshBoard();
   renderPatrol();
+}
+
+/** Note how a read of /health or the patrol ended. A 429 from either holds the next read for the server's Retry-After. */
+function settlePatrol(result) {
+  const { patrol } = state;
+  Object.assign(patrol, { busy: false, error: result.ok ? null : result.error, limited: result.status === 429, until: 0 });
+  if (!patrol.limited) return;
+  const seconds = Math.min(result.retryAfter || 60, 3600);
+  patrol.until = Date.now() + seconds * 1000;
+  setTimeout(renderPatrol, seconds * 1000 + 50);
 }
 
 /** Why the board is not showing live readings, with a way to read them again; hidden while everything works. */
 function renderPatrol() {
   const { patrol, backend } = state;
   const wait = Math.ceil((patrol.until - Date.now()) / 60000);
-  const reason = !backend ? '' : !hasRoute('vps-nodes') ? backendNote('vps-nodes', '巡检数据')
-    : patrol.limited ? `巡检读取太频繁，已暂停${wait > 0 ? `，约 ${wait} 分钟后可再读` : ''}。` : patrol.error ? `巡检读取失败：${patrol.error}。` : '';
+  const reason = !backend ? '' : patrol.limited ? `巡检读取太频繁，已暂停${wait > 0 ? `，约 ${wait} 分钟后可再读` : ''}。`
+    : !hasRoute('vps-nodes') ? backendNote('vps-nodes', '巡检数据') : patrol.error ? `巡检读取失败：${patrol.error}。` : '';
   const note = $('nb-note');
   note.hidden = !reason;
   if (!reason) return;
@@ -717,10 +722,14 @@ setInterval(() => {
 }, PATROL_MS);
 
 async function loadBackendState() {
+  const { patrol } = state;
+  if (patrol.busy || patrol.until > Date.now()) return;
+  patrol.busy = true; renderPatrol();
   const health = await api.getHealth();
+  settlePatrol(health);
   state.backend = health.ok
     ? { ok: true, routes: Array.isArray(health.data?.routes) ? health.data.routes : [], apiVersion: health.data?.apiVersion ?? null }
-    : { ok: false, error: rateNote(health) || health.error };
+    : { ok: false, error: (rateNote(health) || health.error).replace(/。$/, '') };
   renderStats(); renderCommand(); renderPatrol();
   // A preview or trace made while /health was pending still says 正在连接后端: redo its submit state and comparison.
   updateYabsSubmit();
