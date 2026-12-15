@@ -174,8 +174,10 @@ IPOK 补充覆盖其已返回的 IPHub、vpnapi.io、Scamalytics、IPQS、ip-api
 下面的来源只用于 `vps.html`，不参与 IP 评分。
 
 - **商家官网**：目录里的价格、配置、宣称线路和退款说明，2026-12-15 读取，每个方案附官网链接；页面运行时不读取商家网站。宣称线路不等于实测。
+- **商家的测试 IP**：节点榜的地址取自商家官网、Looking Glass 或公告里公开的测试 IP，每个节点在 `data/vps-nodes.json` 的 `ipSource` 里附出处。测试 IP 代表所在机房的网络，不等于下单后分到的 IP。
+- **节点的 IP 属性**：ASN 与组织来自 ip-api.com；注册国家来自 [RIPEstat](https://stat.ripe.net/) 的 `rir-geo`，与机房所在国一致记为原生，否则为广播；风险分来自 Proxycheck。每天刷新一次，读不到就不显示。
 - **[Frankfurter](https://frankfurter.dev/)**：`https://api.frankfurter.dev/v1/latest`，欧洲央行参考汇率，浏览器直接读取、无需 key；读取失败时用目录里的备用汇率并标明日期。
-- **[Globalping](https://globalping.io/)**：`https://api.globalping.io/v1/measurements`，从中国大陆电信（AS4134）、联通（AS4837）、移动（AS9808）的探针发起 mtr 和 Ping，浏览器直接调用。匿名额度每小时 250 次，限流时显示等待时间并停止。
+- **[Globalping](https://globalping.io/)**：`https://api.globalping.io/v1/measurements`，从中国大陆电信（AS4134）、联通（AS4837）、移动（AS9808）的探针发起 mtr 和 Ping。节点榜由后端每三小时测一次，每网一个探针、16 个包，骨干网没有在线探针时换用同一运营商的省网（例如联通 AS4808）；访客自己发起的测量由浏览器直接调用，匿名额度每小时 250 次，限流时显示等待时间并停止。
 - **访客提交**：YABS 跑分、backtrace / NextTrace / mtr 的回程识别结果和评价都是访客自报，本站只校验格式。
 - **社区动态**：LowEndTalk Offers、NodeSeek、V2EX VPS 节点、MeowVPS 测评文章的公开 RSS，由后端每 30 分钟读取一次，只保留标题、链接和发布时间。
 - **MeowVPS 与 NodeQuality**：目录给部分商家附 MeowVPS 商家页链接；NodeQuality 报告页需要人机验证，只作为评价里的外链。

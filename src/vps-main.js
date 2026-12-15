@@ -1,6 +1,7 @@
 /**
  * VPS page entry: plan catalog, YABS submission and results, return-route classification, Globalping probes from
- * China, visitor reviews and community feeds. Hash routes: #plans #bench #route #reviews #m=<merchant> #r=<result>.
+ * China, visitor reviews and community feeds.
+ * Hash routes: #plans (node board) #catalog #bench #route #reviews #n=<node> #m=<merchant> #r=<result>.
  */
 import { mock } from './vps-mock.js';
 import { captchaConfig } from './captcha.js';
@@ -9,12 +10,13 @@ import { parseTraceInput, classifyTrace, traceRows, fromGlobalping, routeTier, m
 import { normalizeYabs, extractYabsJson, compareToRecent, yabsCommand, validLabel } from './vps-bench.js';
 import * as api from './vps-api.js';
 import * as view from './vps-views.js';
+import { initBoard, loadBoard, addRecords, renderBoard, openNode, closeNode } from './vps-board.js';
 import { esc, maskText } from './util.js';
 
 const $ = id => document.getElementById(id);
 const byId = new Map(MERCHANTS.map(m => [m.id, m]));
 const merchantName = id => byId.get(id)?.name || id || '未标商家';
-const TABS = ['plans', 'bench', 'route', 'reviews'];
+const TABS = ['plans', 'catalog', 'bench', 'route', 'reviews'];
 const RESULT_ID = /^[abcdefghjkmnpqrstuvwxyz23456789]{10}$/;
 const EU = new Set(['DE', 'NL', 'FR', 'GB', 'FI', 'AT', 'PL', 'DK', 'LU', 'BG', 'ES', 'IT', 'SE', 'CH', 'IE', 'CZ', 'EE', 'NO', 'BE', 'PT', 'RO', 'LT', 'LV']);
 const MAIN_REGIONS = new Set(['HK', 'JP', 'SG', 'KR', 'TW', 'US']);
@@ -35,6 +37,7 @@ const state = {
   fx: FALLBACK_FX, fxLive: null,
   currency: stored('egress-vps-currency') === 'USD' ? 'USD' : 'CNY',
   backend: null,
+  board: null,
   // null until read; a failed read sets the flag, so the page says 读取失败 instead of showing 0.
   counts: null, countsFailed: false, reviewSummary: null, reviewsFailed: false, latestReviews: [],
   bench: { items: [], next: null, seq: 0, loaded: false },
@@ -53,12 +56,12 @@ const state = {
 
 const hasRoute = name => Boolean(state.backend?.ok && state.backend.routes.includes(name));
 function backendNote(name, what) {
-  if (!state.backend) return `正在连接后端…`;
-  if (!state.backend.ok) return `后端暂时无法连接（${state.backend.error}），${what}暂不可用。`;
-  if (!hasRoute(name)) return `后端尚未提供${what}（接口版本 ${state.backend.apiVersion ?? '未知'}）。`;
+  if (!state.backend) return '读取中…';
+  if (!state.backend.ok) return `${what}暂时读不到：${state.backend.error}。`;
+  if (!hasRoute(name)) return `${what}还没有开放。`;
   return '';
 }
-const rateNote = result => (result.status === 429 ? `请求太频繁，已暂停${result.retryAfter ? `，约 ${Math.ceil(result.retryAfter / 60)} 分钟后可再试` : ''}。不会自动重试。` : null);
+const rateNote = result => (result.status === 429 ? `请求太频繁，已暂停${result.retryAfter ? `，约 ${Math.ceil(result.retryAfter / 60)} 分钟后可再试` : ''}。` : null);
 
 /**
  * Hold one kind of submission after a 429 for the server's Retry-After (a minute when it sends none). Previews,
@@ -73,7 +76,7 @@ function holdSubmit(kind, result, refresh) {
 function holdNote(kind) {
   const hold = state.holds[kind];
   if (!hold || hold.until <= Date.now()) return '';
-  return `请求太频繁，已暂停，约 ${Math.ceil((hold.until - Date.now()) / 60000)} 分钟后可再试。不会自动重试。`;
+  return `请求太频繁，已暂停，约 ${Math.ceil((hold.until - Date.now()) / 60000)} 分钟后可再试。`;
 }
 
 // ---------- Catalog ----------
@@ -120,26 +123,29 @@ function renderPlans() {
   };
   rows.sort(sorters[f.sort] || sorters.price);
   $('plan-body').innerHTML = view.planRows(rows, { currency: state.currency, fx: state.fx });
-  $('plan-status').textContent = `显示 ${rows.length} / ${allPlans.length} 个方案，月价按${state.currency === 'CNY' ? '人民币' : '美元'}折算。`;
+  $('plan-status').textContent = `${rows.length} / ${allPlans.length} 个方案`;
   const merchants = MERCHANTS.filter(m => (!f.q || searchable(m).includes(f.q) || m.plans.some(plan => searchable(m, plan).includes(f.q))) && (!f.use || m.use === f.use))
     .sort((a, b) => (a.group === b.group ? a.name.localeCompare(b.name, 'zh-CN') : a.group === 'cn' ? -1 : 1));
   $('merchant-grid').innerHTML = view.merchantCards(merchants, { counts: state.counts || {}, reviews: state.reviewSummary || {} });
   for (const button of document.querySelectorAll('[data-cur]')) button.setAttribute('aria-pressed', String(button.dataset.cur === state.currency));
   const fx = state.fx;
   $('fx-note').textContent = state.fxLive === false
-    ? `汇率读取失败，使用页面内置的 ${fx.date} 汇率（1 美元 = ${fx.rates.CNY} 元）。`
-    : `汇率：${fx.date}，${fx.source}，1 美元 = ${fx.rates.CNY} 元${state.fxLive ? '' : '（读取中，先用内置值）'}。`;
+    ? `汇率读取失败，按 ${fx.date} 的 1 美元 = ${fx.rates.CNY} 元折算。`
+    : `1 美元 = ${fx.rates.CNY} 元（${fx.date}）。`;
 }
 
 function renderStats() {
-  const live = hasRoute('vps-results');
-  const total = (data, key) => Object.values(data).reduce((sum, item) => sum + (item[key] || 0), 0);
-  // — without the route, … while reading, 读取失败 after an error: a count that was not read is never shown as 0.
-  const shown = (data, failed, key) => (!live ? '—' : data ? total(data, key) : failed ? '读取失败' : '…');
-  const cell = (value, label) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
-  $('vps-stats').innerHTML = cell(MERCHANTS.length, '收录商家') + cell(allPlans.length, '方案')
-    + cell(shown(state.counts, state.countsFailed, 'yabs'), '访客跑分') + cell(shown(state.counts, state.countsFailed, 'route'), '线路报告')
-    + cell(shown(state.reviewSummary, state.reviewsFailed, 'count'), '访客评价');
+  const stats = state.board;
+  const sum = (data, keys) => Object.values(data).reduce((total, item) => total + keys.reduce((n, key) => n + (item[key] || 0), 0), 0);
+  const cell = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+  const cells = stats && !stats.failed ? [
+    cell('节点', stats.nodes), cell('商家', stats.merchants),
+    stats.measured ? cell('可达', `${stats.up}/${stats.measured}`) : '', stats.last ? cell('最近巡检', view.beijingTime(stats.last).slice(5)) : '',
+  ] : [];
+  // Counts that were not read are left out, never shown as 0.
+  if (state.counts) cells.push(cell('跑分与线路', sum(state.counts, ['yabs', 'route'])));
+  if (state.reviewSummary) cells.push(cell('评价', sum(state.reviewSummary, ['count'])));
+  $('vps-stats').innerHTML = cells.join('');
 }
 
 // ---------- Merchant dialog ----------
@@ -196,7 +202,7 @@ function renderCommand() {
     ...labels, reduced: $('cmd-r').checked, skipGeekbench: $('cmd-g').checked, skipDisk: $('cmd-f').checked, skipIperf: $('cmd-i').checked,
   });
   const note = backendNote('vps-results', '跑分保存');
-  $('cmd-note').textContent = problems.join('；') || note || '运行结束时 YABS 会把 JSON 发到本站，终端里打印结果页链接。';
+  $('cmd-note').textContent = problems.join('；') || note || '运行结束后，终端会打印结果页链接。';
   $('cmd-note').classList.toggle('warn-text', Boolean(problems.length || note));
 }
 
@@ -227,7 +233,7 @@ function updateYabsSubmit() {
   if (!state.yabs) return;
   const note = backendNote('vps-results', '跑分保存') || holdNote('yabs');
   $('yabs-submit').disabled = Boolean(note);
-  $('yabs-status').textContent = note || '预览只在本机生成。提交后保存白名单字段（不含 IP），并按上方的商家、机房和套餐标注。';
+  $('yabs-status').textContent = note || '提交时会附上左侧填写的商家、机房和套餐。';
 }
 
 async function submitYabs() {
@@ -319,7 +325,7 @@ async function openResult(id) {
   } else {
     body = view.benchDetail(record.data || {}, { meta, comparisons: comparisonsFor(record.data || {}, record.id), merchantName });
   }
-  box.innerHTML = `<div class="block-head"><h2>${record.kind === 'route' ? '线路报告' : 'YABS 结果'} ${esc(id)}</h2><a href="#bench">返回跑分列表</a></div>${body}<p class="muted small">访客自报的数据，本站只校验格式。</p>`;
+  box.innerHTML = `<div class="block-head"><h2>${record.kind === 'route' ? '线路报告' : 'YABS 结果'} ${esc(id)}</h2><a href="#bench">返回跑分列表</a></div>${body}`;
 }
 
 // ---------- Routes ----------
@@ -363,7 +369,7 @@ function analyzeTrace() {
   }
   state.trace = { results, direction, format: parsed.format, cityNote };
   const formatName = { backtrace: 'backtrace 输出', 'nexttrace-json': 'NextTrace JSON', 'nexttrace-ndjson': 'NextTrace 流式 JSON', 'mtr-json': 'MTR JSON', globalping: 'Globalping JSON', text: '文本追踪' }[parsed.format];
-  $('trace-status').textContent = `识别为 ${formatName}，得到 ${results.length} 条结果。${probeOutbound ? '探针在国内，已按去程判定。' : ''}跳点地址只在本机处理，不会上传。`;
+  $('trace-status').textContent = `识别为 ${formatName}，得到 ${results.length} 条结果。${probeOutbound ? '探针在国内，已按去程判定。' : ''}`;
   $('trace-out').innerHTML = `<div class="table-wrap"><table class="vps-table"><thead><tr><th>城市</th><th>运营商</th><th>线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">应答跳数</th></tr></thead><tbody>${view.routeResultRows(results)}</tbody></table></div>${hopsHtml}`;
   if (updateRouteSubmit()) $('route-submit-box').open = true;
 }
@@ -377,7 +383,7 @@ function updateRouteSubmit() {
     : state.trace.direction !== 'return' ? '只收录回程结果；去程请用下方 Globalping 测量。' : backendNote('vps-results', '线路报告保存') || holdNote('route');
   $('route-submit').disabled = Boolean(note) || !submittable.length;
   $('route-submit-status').textContent = note || (submittable.length
-    ? ['可以提交到本站，只上传运营商、城市、线路代码、可信度与 AS 路径。', submittable.length > 12 ? '一次最多提交前 12 条。' : '', state.trace.cityNote].join('')
+    ? ['提交运营商、城市、线路、可信度和 AS 路径，不含跳点地址。', submittable.length > 12 ? '一次最多提交前 12 条。' : '', state.trace.cityNote].join('')
     : '没有可提交的结果。');
   return !note && submittable.length > 0;
 }
@@ -453,7 +459,7 @@ async function runProbe(type) {
   $('gp-cancel').hidden = true;
   $('gp-ping').disabled = false; $('gp-mtr').disabled = false;
   if (!result.ok) {
-    $('gp-status').textContent = `${result.error}${result.retryAfter ? `，约 ${Math.ceil(result.retryAfter / 60)} 分钟后可再试` : ''}。不会自动重试。`;
+    $('gp-status').textContent = `${result.error}${result.retryAfter ? `，约 ${Math.ceil(result.retryAfter / 60)} 分钟后可再试` : ''}。`;
     if (result.retryAfter) {
       // Rate limited: keep both buttons off until the wait is over, so a click cannot spend another request.
       $('gp-ping').disabled = true; $('gp-mtr').disabled = true;
@@ -464,7 +470,7 @@ async function runProbe(type) {
   }
   render(result.data);
   const failed = (result.data?.results || []).filter(entry => entry.result?.status !== 'finished').length;
-  $('gp-status').textContent = `测量 ${result.id} 完成于 ${view.beijingTime(new Date())}（北京时间，${peak}）${failed ? `，${failed} 个探针失败或超时` : ''}。单次测量只代表此刻的情况，建议在晚高峰再测一次。`;
+  $('gp-status').textContent = `测量 ${result.id} 完成于 ${view.beijingTime(new Date())}（北京时间，${peak}）${failed ? `，${failed} 个探针失败或超时` : ''}。`;
 }
 
 // ---------- Reviews ----------
@@ -646,11 +652,14 @@ function route() {
   // A truncated or hand-edited link can hold a broken %-escape; read it as it stands instead of stopping the page.
   try { hash = decodeURIComponent(hash); } catch { /* keep the raw hash */ }
   if (hash.startsWith('m=')) {
-    if (!state.tab) showTab('plans');
+    if (!state.tab) showTab('catalog');
+    closeNode();
     openMerchant(hash.slice(2));
     return;
   }
   if ($('merchant-dialog').open) { state.dialog.seq += 1; $('merchant-dialog').close(); }
+  if (hash.startsWith('n=')) { showTab('plans'); openNode(hash.slice(2)); return; }
+  closeNode();
   if (hash.startsWith('r=')) { showTab('bench'); openResult(hash.slice(2)); return; }
   $('result-detail').hidden = true;
   if (TABS.includes(hash)) showTab(hash);
@@ -663,6 +672,14 @@ function fillMerchantSelects() {
     $(id).innerHTML = `<option value="">${first}</option>${options}`;
   }
 }
+
+/** Live patrol samples. Reading them also lets the backend run its next patrol step, so an open page reads again. */
+async function loadPatrol() {
+  const result = await api.getNodes();
+  if (result.ok) addRecords(result.data?.nodes);
+}
+const PATROL_MS = 5 * 60_000;
+setInterval(() => { if (!document.hidden && state.tab === 'plans' && hasRoute('vps-nodes')) loadPatrol(); }, PATROL_MS);
 
 async function loadBackendState() {
   const health = await api.getHealth();
@@ -687,6 +704,7 @@ async function loadBackendState() {
       if (result.ok) { state.reviewSummary = result.data?.summary || {}; state.reviewsFailed = false; state.latestReviews = result.data?.reviews || []; } else state.reviewsFailed = true;
     }));
   }
+  if (hasRoute('vps-nodes')) tasks.push(loadPatrol());
   await Promise.all(tasks);
   renderStats(); renderPlans();
   if (state.tab === 'bench') loadBench(true);
@@ -701,7 +719,7 @@ function wire() {
     const merchant = event.target.closest('[data-merchant]');
     if (merchant) { event.preventDefault(); location.hash = `m=${merchant.dataset.merchant}`; return; }
     const cur = event.target.closest('[data-cur]');
-    if (cur) { state.currency = cur.dataset.cur; store('egress-vps-currency', state.currency); renderPlans(); return; }
+    if (cur) { state.currency = cur.dataset.cur; store('egress-vps-currency', state.currency); renderPlans(); renderBoard(); return; }
     if (event.target.closest('[data-close]')) { $('merchant-dialog').close(); return; }
     const reviewLink = event.target.closest('[data-review-merchant]');
     if (reviewLink && state.dialog.id) { $('rv-merchant').value = state.dialog.id; $('rvf-merchant').value = state.dialog.id; state.reviews.loaded = true; loadReviews(); return; }
@@ -745,14 +763,21 @@ function init() {
   $('route-ref').innerHTML = view.routeReference();
   $('catalog-date').textContent = CATALOG_DATE;
   wire();
+  initBoard({
+    merchants: byId, money: () => ({ currency: state.currency, fx: state.fx }),
+    onStats: stats => { state.board = stats; renderStats(); },
+    probe: ip => { $('gp-target').value = ip; location.hash = 'route'; showTab('route'); $('gp-target').scrollIntoView({ block: 'center' }); runProbe('mtr'); },
+  });
   renderPlans(); renderStats(); renderCommand(); updateCount();
   loadBackendState();
   api.getRates().then(fx => {
     state.fxLive = Boolean(fx);
     if (fx) state.fx = fx;
-    renderPlans();
+    renderPlans(); renderBoard();
   });
   route();
+  // A shared #n= link can only open once the nodes are known.
+  loadBoard().then(() => { if (location.hash.startsWith('#n=')) route(); });
 }
 
 init();

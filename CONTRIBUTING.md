@@ -125,7 +125,7 @@ python -m playwright install chromium
 
 模拟模式只接受文档保留地址。输入框里填的任何文档保留地址都会被当作本机出口：出口识别、连接实测等 fixture 都改用这个地址回答，所以每个地址都能看到连接实测。地址栏加 `&self=0`（或点横幅上的“改为检测别人的 IP”）则保持场景自己的出口，输入其他地址时显示“检测别人的 IP”的页面。新增数据源时要在 fixture 里补上回答：没有 fixture 的请求一律返回 404，并在控制台打印警告，不会发到外网。
 
-VPS 测评页有自己的模拟入口 <http://127.0.0.1:4187/vps.html?mock=1>，同样只在 `localhost` / `127.0.0.1` 生效。后端、Globalping 和 Frankfurter 都由 `src/vps-fixtures.js` 回答，评价提交跳过人机验证。`scenario` 可选 `normal`（默认）、`old`（后端还没有 VPS 接口）、`down`（后端无法连接）、`ratelimit`（提交与 Globalping 返回 429）。Globalping 的目标请填域名：页面在发出前就会拒绝文档保留地址。
+VPS 测评页有自己的模拟入口 <http://127.0.0.1:4187/vps.html?mock=1>，同样只在 `localhost` / `127.0.0.1` 生效。后端、Globalping 和 Frankfurter 都由 `src/vps-fixtures.js` 回答，评价提交跳过人机验证。`scenario` 可选 `normal`（默认）、`old`（后端还没有 VPS 接口，节点榜只显示快照）、`down`（后端无法连接）、`ratelimit`（提交与 Globalping 返回 429）。Globalping 的目标请填域名：页面在发出前就会拒绝文档保留地址。
 
 维护者在本机运行后端时，可以加 `?api=http://127.0.0.1:端口` 让 VPS 页改用它（只在本地页面生效）；要提交评价，再加 `&captchaTest=1`。
 
@@ -160,6 +160,24 @@ VPS 测评页有自己的模拟入口 <http://127.0.0.1:4187/vps.html?mock=1>，
 - 同步 [README.md](README.md) 的检测内容；间接来源的依据写进 [DATA-SOURCES.md](DATA-SOURCES.md)。
 - 调试需要 key 的来源时，可以在页面的“使用自己的 API key”里填自己的 key，不消耗项目额度。`?mock=1` 下不会使用这些 key，面板也会隐藏。
 - 这类来源放在 `src/own-keys.js`，只能加入允许浏览器跨域调用的服务。key 不能经过后端，也不能进入结果、日志或导出报告。
+
+### VPS 节点列表
+
+`data/vps-nodes.json` 是节点榜的输入，前端和后端巡检读的是同一份。每个节点：
+
+| 字段 | 要求 |
+| --- | --- |
+| `id` | 小写字母、数字、连字符，发布后不改；历史采样按它保存 |
+| `merchant` | `src/vps-catalog.js` 里的商家 id |
+| `ip`、`ipSource` | 商家自己公开的测试 IPv4 和出处链接；访客的 VPS 地址、论坛里别人机器的 IP 不收 |
+| `cc`、`region`、`city` | 机房所在国家代码；美国用 `US-W`、`US-C`、`US-E` 分区，其他与 `cc` 相同 |
+| `routes` | 只填商家对这个机房或产品线写明的三网线路（`ct`、`cu`、`cm`），附 `routesSource`；没写就是 `null` |
+| `offer` | 该机房在售套餐的配置范围和最低月付，附官网链接；核不到就是 `null` |
+
+- 加入前先从当地探针 Ping 一次：当地也不通说明地址已停用，不收。
+- 换了测试 IP 直接改 `ip`，后端会清掉旧地址的采样。
+- `data/vps-snapshot.json` 是接口 `/v1/vps/nodes` 的一份响应，接口连不上时页面用它；改了节点列表后重新导出，导出前去掉物理上不可能的单次读数（例如国内到美东只有几十毫秒）。
+- 这里的地址是商家公开发布的测试地址，是“仓库里只用文档保留 IP”的唯一例外。
 
 ### VPS 商家目录
 

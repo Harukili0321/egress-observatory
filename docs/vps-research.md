@@ -7,6 +7,7 @@
 | 场景 | 访客想知道 | 页面提供 |
 | --- | --- | --- |
 | 选购前 | 哪家、哪个机房、什么线路、多少钱 | 商家与方案目录：统一折算月均价格，官方线路宣称与社区实测分开标注 |
+| 选购前 | 这个机房从国内连过去到底多快、稳不稳 | 节点榜：三网每三小时一次的延迟与丢包、历史条、实测分 |
 | 选购前 | 这家靠不靠谱 | 商家背景（公司、ASN、成立年份）、社区讨论链接、事故记录、访客评价 |
 | 买到后 | 性能和网络是否货对板 | 生成 YABS 命令，结果直接提交或粘贴 JSON 预览 |
 | 买到后 | 回程到底走什么线路 | 粘贴 backtrace / NextTrace / mtr / traceroute 输出，本地识别三网线路 |
@@ -174,11 +175,12 @@ NodeSeek 和同类博客的常见做法（2026 年）：
 - 新增国内三网 Ping：经 Globalping 从电信、联通、移动探针发起，可选 ICMP 或 TCP 端口；每次结果标北京时间，并标出是否晚高峰。
 - YABS 结果与本站近期结果的中位数比较，同时写明样本数。
 - 评价可以附测试报告链接（NodeQuality、Geekbench、NodeSeek、LowEndTalk、MeowVPS 文章、本站结果），只作外链展示。
-- 暂不做：打分排名、库存监控、截图识别、抓取 NQ / TQ 页面、长期探针（需要自有国内节点）、剩余价值计算器。
+- 长期延迟用 Globalping 的国内探针代替自有节点，见第九节的节点榜。
+- 暂不做：库存监控、截图识别、抓取 NQ / TQ 页面、剩余价值计算器。
 
 ## 八、商家目录
 
-`src/vps-catalog.js` 收录 44 家商家（面向国内线路的 22 家、海外通用与大厂云 22 家）、75 个方案和 94 条机房记录，读取日期 2026-12-15。用途分为线路机 15 家、通用 17 家、大厂云 12 家。
+`src/vps-catalog.js` 收录 76 家商家（面向国内线路的 33 家、海外通用与大厂云 43 家）、75 个方案和 233 条机房记录，读取日期 2026-12-15。用途分为线路机 26 家、通用 38 家、大厂云 12 家。其中 32 家随节点榜加入，只有官网和机房信息，价格与配置范围写在各自的节点上。
 
 - **字段**：商家给出别名、官网、退款说明、备注、用户反馈事件和机房列表；方案给出名称、机房、vCPU、内存、硬盘、流量、端口、标价（金额、币种、付费周期）和官网链接。没读到或无法核实的字段写 `null`，页面显示“未标”。
 - **线路**：机房的 `routes` 只收商家明确写出的三网线路。方案名里写了 CN2 GIA、CTGNet、9929、CMIN2、CMI 的直接标注；同一官网页面、同一机房代号的宣称复制到方案上。这些都是宣称，不是实测。
@@ -190,22 +192,26 @@ NodeSeek 和同类博客的常见做法（2026 年）：
 
 ## 九、页面与接口
 
-页面 `vps.html` 由顶部的“IP 检测 / VPS 测评”切换进入，四个标签对应四类数据：
+页面 `vps.html` 由顶部的“IP 检测 / VPS 测评”切换进入，五个标签对应五类数据：
 
 | 标签 | 数据 | 读写 |
 | --- | --- | --- |
-| 方案目录 | `src/vps-catalog.js` 与 Frankfurter 汇率 | 只读，筛选和排序都在浏览器里完成 |
+| 节点榜 | `data/vps-nodes.json`、`data/vps-snapshot.json` 与后端巡检 | 只读；“现在测一次”由浏览器请求 Globalping，结果只留在当前页面 |
+| 套餐与商家 | `src/vps-catalog.js` 与 Frankfurter 汇率 | 只读，筛选和排序都在浏览器里完成 |
 | 跑分 | 访客提交的 YABS 结果 | `yabs.sh -s` 直接发送，或粘贴后提交 |
 | 线路 | 访客提交的回程摘要；Globalping 的去程与 Ping | 回程摘要由页面识别后提交；Globalping 结果不保存 |
 | 评价 | 访客评价与社区动态 | 评价需 Turnstile，审核后公开 |
 
-后端公开接口（`/health` 的 `routes` 含 `vps-results`、`vps-feeds`，配置了 Turnstile 时还有 `vps-reviews`）：
+节点榜的数据按时间合并三处采样：随站点发布的快照、后端最近 24 次巡检、访客当场测的一次。历史条每格是一次巡检，柱高是延迟（300 ms 封顶），颜色是丢包（0 / 10% 以内 / 更高或超时），没有采样的格子只留底线。实测分见 [SCORING.md](../SCORING.md#vps-节点实测分)。
+
+后端公开接口（`/health` 的 `routes` 含 `vps-results`、`vps-nodes`、`vps-feeds`，配置了 Turnstile 时还有 `vps-reviews`）：
 
 - `POST /v1/vps/bench?merchant=&location=&plan=`：YABS 的 JSON，最大 64 KB。三个标签都可省略；`merchant` 是目录里的商家 id，`location` 最多 40 字、`plan` 最多 60 字，只能用英文字母、数字、汉字、空格和 `- , .`。默认回一行纯文本链接，供 YABS 在终端打印；`Accept` 含 JSON 时回 `{id, url, duplicate}`。同一份结果重复提交返回原来的记录。
 - `POST /v1/vps/route`：`{merchant, location, plan, tool, results}`，`results` 1–12 条 `{carrier, city, code, confidence, asPath}`。`city` 是拼音代号（`shanghai`、`xian`、`harbin`），页面显示中文；`code` 必须属于对应运营商；`asPath` 只收 AS 号，不收跳点地址。
 - `GET /v1/vps/result?id=`、`GET /v1/vps/results?merchant=&kind=&limit=&before=`：单条结果与列表；不带 `merchant` 时附各商家的计数。
 - `POST /v1/vps/review`、`GET /v1/vps/reviews?merchant=`：评价提交与已公开的评价；不带 `merchant` 时返回各商家的条数、平均分和最近 20 条。测试报告链接只接受 NodeQuality、Geekbench、NodeSeek 帖子、LowEndTalk 帖子、MeowVPS 文章和本站结果页。
 - `GET /v1/vps/feeds`：四个源的标题、链接和发布时间，以及每个源的读取状态。
+- `GET /v1/vps/nodes`：`{nodes: {<id>: {ip, attrs: {registry, asn, org, risk, type, vpn, proxy}, pings: [{at, CT, CU, CM}]}}, lastPatrol, intervalSeconds, due}`，`due` 是本轮还没测完的节点数；每网一项 `[平均毫秒 | null, 丢包 %, 探针城市]`，缺席的运营商表示没有在线探针。巡检目标只来自已发布的节点列表，接口不接受参数。
 
 限制：同一出口每 10 分钟最多提交 10 次跑分或线路，每小时最多 3 条评价，另受全站每分钟 30 次的请求限制。超过时页面显示等待时间，对应的提交按钮禁用到等待结束（服务器没给时长时按 1 分钟算），重新预览、重新识别或切换标签都不会提前解除，也不自动重试。后端旧版本或连接失败时，各区块分别说明原因，目录照常可用。
 
@@ -216,8 +222,9 @@ NodeSeek 和同类博客的常见做法（2026 年）：
 - 价格和库存不会自动更新，目录靠人工按官网核对；首期优惠、续费价和税费只在备注里说明。
 - 回程只看访客提交，样本少时不能代表整个机房；同一机房在不同时间、不同 IP 段的线路可能不同。
 - IPv6 回程只凭工具标注判断，CN2 GIA / GT 的 IPv6 结论一律降为证据不足。
-- Globalping 在大陆的家宽探针少，某个运营商没有在线探针时只能显示缺失；单次测量不代表长期质量。
+- Globalping 在大陆的家宽探针少，每次可能落在不同城市，某个运营商没有在线探针时只能显示缺失；节点榜看的是一天半的中位数，不适合比较几毫秒的差距。
+- 测试 IP 与下单后分到的 IP 可能不在同一网段，线路和风险会有差别；没有公开测试 IP 的商家进不了节点榜，例如搬瓦工、DMIT、HostDare、GigsGigsCloud、VMISS 和各家大厂云；Linode 的官方测速地址从任何探针都 Ping 不通，也没有收录。
 - 评价没有购买证明，只能靠审核、频率限制和 Turnstile 减少刷评。
 - NodeQuality、TcpQuality 的报告页需要人机验证或不可直接访问，只能作为外链。
 
-本页不放推广链接，不接受付费排名；实测、线路和评价都标明是访客自报。
+本页不放推广链接，不接受付费排名。

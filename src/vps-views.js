@@ -53,8 +53,8 @@ export const dateOnly = value => {
 };
 
 const ram = mb => (Number.isFinite(mb) ? (mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`) : '—');
-const traffic = gb => (Number.isFinite(gb) ? (gb >= 1000 ? `${+(gb / 1000).toFixed(1)} TB` : `${gb} GB`) : unknown('未标'));
-const port = mbps => (Number.isFinite(mbps) ? (mbps >= 1000 ? `${+(mbps / 1000).toFixed(1)} Gbps` : `${mbps} Mbps`) : unknown('未标'));
+const traffic = gb => (Number.isFinite(gb) ? (gb >= 1000 ? `${+(gb / 1000).toFixed(1)} TB` : `${gb} GB`) : '—');
+const port = mbps => (Number.isFinite(mbps) ? (mbps >= 1000 ? `${+(mbps / 1000).toFixed(1)} Gbps` : `${mbps} Mbps`) : '—');
 
 // ---------- Catalog ----------
 
@@ -65,11 +65,11 @@ export function planRows(rows, { currency, fx, withMerchant = true }) {
     const routes = Object.values(plan.routes || {});
     return `<tr>
       ${withMerchant ? `<td class="c-merchant"><button type="button" class="linkish" data-merchant="${esc(merchant.id)}">${esc(merchant.name)}</button><div class="sub">${esc(USES[merchant.use] || '')}</div></td>` : ''}
-      <td class="c-plan">${esc(plan.name)}${plan.stock === false ? ` ${pill('观察时缺货', 'muted')}` : ''}${plan.free ? ` ${pill('免费额度', 'good')}` : ''}<div class="sub">${plan.where ? esc(plan.where) : unknown('机房未标')}</div></td>
+      <td class="c-plan">${esc(plan.name)}${plan.stock === false ? ` ${pill('观察时缺货', 'muted')}` : ''}${plan.free ? ` ${pill('免费额度', 'good')}` : ''}<div class="sub">${esc(plan.where || '')}</div></td>
       <td class="num price"><strong>${plan.free ? '免费' : money(value, currency)}</strong><div class="sub">${esc(listPrice(plan))}${plan.source ? ` · ${link(plan.source, '官网')}` : ''}</div></td>
-      <td class="num spec" data-label="CPU">${Number.isFinite(plan.vcpu) ? `${plan.vcpu} 核` : unknown('未标')}</td>
+      <td class="num spec" data-label="CPU">${Number.isFinite(plan.vcpu) ? `${plan.vcpu} 核` : '—'}</td>
       <td class="num spec" data-label="内存">${ram(plan.ramMB)}</td>
-      <td class="num spec" data-label="硬盘">${Number.isFinite(plan.diskGB) ? `${plan.diskGB} GB${plan.disk ? ` <span class="sub-inline">${esc(plan.disk)}</span>` : ''}` : unknown('未标')}</td>
+      <td class="num spec" data-label="硬盘">${Number.isFinite(plan.diskGB) ? `${plan.diskGB} GB${plan.disk ? ` <span class="sub-inline">${esc(plan.disk)}</span>` : ''}` : '—'}</td>
       <td class="num spec" data-label="流量">${traffic(plan.trafficGB)}</td>
       <td class="num spec" data-label="端口">${port(plan.portMbps)}</td>
       <td class="c-routes">${routes.length ? routes.map(routePill).join(' ') : '<span class="faint">—</span>'}</td>
@@ -84,8 +84,8 @@ export function merchantCards(merchants, { counts = {}, reviews = {} }) {
     const visitor = [c.yabs ? `${c.yabs} 份跑分` : '', c.route ? `${c.route} 份线路` : '', r?.count ? `${r.count} 条评价 · ${r.rating?.toFixed?.(1) ?? r.rating} 分` : ''].filter(Boolean);
     return `<li><button type="button" class="merchant-card" data-merchant="${esc(m.id)}">
       <span class="mc-head"><strong>${esc(m.name)}</strong><span class="sub">${esc(USES[m.use] || '')}${m.aliases?.length ? ` · ${esc(m.aliases.slice(0, 2).join(' / '))}` : ''}</span></span>
-      <span class="mc-routes">${claims.length ? claims.map(routePill).join(' ') : '<span class="faint">未宣称优化线路</span>'}</span>
-      <span class="sub">${m.plans.length ? `${m.plans.length} 个方案` : '未收录方案'}${visitor.length ? ` · ${esc(visitor.join(' · '))}` : ''}</span>
+      <span class="mc-routes">${claims.length ? claims.map(routePill).join(' ') : ''}</span>
+      <span class="sub">${esc([m.plans.length ? `${m.plans.length} 个套餐` : '', ...visitor].filter(Boolean).join(' · '))}</span>
     </button></li>`;
   }).join('');
 }
@@ -94,17 +94,17 @@ const PAY = { alipay: '支付宝', wechat: '微信', paypal: 'PayPal', card: '�
 
 export function merchantDialog(m, { currency, fx, visitor }) {
   const info = [
-    ['官网', m.website ? link(m.website, new URL(m.website).hostname) : unknown()],
-    ['用途', esc(USES[m.use] || '—')],
-    ['退款', m.refund ? esc(m.refund) : unknown()],
-    ['支付方式', m.payment?.length ? esc(m.payment.map(item => PAY[item] || item).join('、')) : unknown()],
-    ['实名要求', m.kyc ? esc(m.kyc) : unknown()],
-    ['工单响应', m.support ? esc(m.support) : unknown()],
-  ];
+    ['官网', m.website ? link(m.website, new URL(m.website).hostname) : ''],
+    ['用途', esc(USES[m.use] || '')],
+    ['退款', esc(m.refund || '')],
+    ['支付方式', esc((m.payment || []).map(item => PAY[item] || item).join('、'))],
+    ['实名要求', esc(m.kyc || '')],
+    ['工单响应', esc(m.support || '')],
+  ].filter(([, value]) => value);
   const locations = (m.locations || []).map(loc => `<li><span>${esc([loc.city, loc.cc].filter(Boolean).join(' · ') || '未标城市')}${loc.dc ? ` <span class="sub-inline">${esc(loc.dc)}</span>` : ''}</span><span>${loc.routes ? Object.values(loc.routes).map(routePill).join(' ') : '<span class="faint">未宣称</span>'}${loc.source ? ` ${link(loc.source, '出处')}` : ''}</span></li>`).join('');
   const plans = m.plans.length
     ? `<div class="table-wrap"><table class="vps-table compact plans plans-own"><thead><tr><th>方案</th><th class="num">月价</th><th class="num">CPU</th><th class="num">内存</th><th class="num">硬盘</th><th class="num">流量</th><th class="num">端口</th><th>线路标注</th></tr></thead><tbody>${planRows(m.plans.map(plan => ({ plan, merchant: m })), { currency, fx, withMerchant: false })}</tbody></table></div>`
-    : '<p class="muted small">没有收录到可核实的方案价格。</p>';
+    : '';
   const notes = (m.notes || []).map(note => `<li>${esc(note)}</li>`).join('');
   const incidents = (m.incidents || []).map(item => `<li><span class="sub-inline">${esc(item.date)}</span> ${esc(item.text)} ${link(item.url, '原帖')}</li>`).join('');
   const links = [...(m.reviewSites || []).map(site => `<li>${link(site.url, `${site.name} 商家页`)}</li>`),
@@ -116,16 +116,14 @@ export function merchantDialog(m, { currency, fx, visitor }) {
       <button type="button" class="ghost" data-close aria-label="关闭">关闭</button>
     </header>
     <dl class="kv">${info.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>
-    <h3>官方宣称线路</h3>
-    ${locations ? `<ul class="loc-list">${locations}</ul>` : '<p class="muted small">没有读到机房与线路信息。</p>'}
-    <p class="muted small">宣称不等于实测；下方“访客线路报告”与“线路”页的追踪结果才是实际路径。</p>
-    <h3>方案</h3>${plans}
+    ${locations ? `<h3>机房与宣称线路</h3><ul class="loc-list">${locations}</ul>` : ''}
+    ${plans ? `<h3>套餐</h3>${plans}` : ''}
     ${notes ? `<h3>说明</h3><ul class="bullets">${notes}</ul>` : ''}
     ${incidents ? `<h3>用户反馈事件</h3><ul class="bullets">${incidents}</ul>` : ''}
     <h3>访客数据</h3>
     <div id="dlg-visitor">${visitor || '<p class="muted small">读取中…</p>'}</div>
     <h3>社区与第三方测评</h3>
-    ${links ? `<ul class="bullets">${links}</ul>` : '<p class="muted small">暂未收录。</p>'}
+    ${links ? `<ul class="bullets">${links}</ul>` : ''}
     <p class="small">搜索：${link(`https://www.nodeseek.com/search?q=${search}`, 'NodeSeek')} · ${link(`https://lowendtalk.com/search?Search=${encodeURIComponent(m.name)}`, 'LowEndTalk')} · ${link(`https://www.v2ex.com/go/vps`, 'V2EX VPS 节点')}</p>`;
 }
 
@@ -178,7 +176,7 @@ const yesNo = value => (value === true ? '是' : value === false ? '否' : '未�
 const cmp = (label, result, unavailable = '', higherIsBetter = true) => {
   // No recent results to compare with (still reading, read failed, backend missing): say so, not "0 samples".
   if (unavailable) return `<span class="sub-inline">${esc(label)}：${esc(unavailable)}</span>`;
-  if (!result || result.ratio === null) return `<span class="sub-inline">${esc(label)}：样本 ${result?.n ?? 0} 份，少于 5 份不比较</span>`;
+  if (!result || result.ratio === null) return `<span class="sub-inline">${esc(label)}：满 5 份同类跑分后显示对比</span>`;
   const pct = Math.round((result.ratio - 1) * 100);
   const good = higherIsBetter ? pct >= 0 : pct <= 0;
   return `<span class="sub-inline">${esc(label)}：${pct >= 0 ? '高于' : '低于'}本站近期中位数 ${Math.abs(pct)}%（${result.n} 份）</span> ${pill(good ? '较好' : '较弱', good ? 'good' : 'warn')}`;
@@ -210,7 +208,7 @@ export function benchDetail(data, { meta = {}, comparisons = {}, merchantName = 
       <p>${cmp('4K 合计 IOPS', comparisons.iops4k, comparisons.unavailable)}</p>` : '<p class="muted small">未运行磁盘测试。</p>'}
     <h3>网络（iperf3）</h3>
     ${iperf.length ? `<div class="table-wrap"><table class="vps-table compact"><thead><tr><th>节点</th><th>协议</th><th class="num">发送</th><th class="num">接收</th><th class="num">延迟</th></tr></thead><tbody>${iperf.map(item => `<tr><td>${esc(item.provider || '—')}<div class="sub">${esc(item.loc || '')}</div></td><td>${esc(item.mode || '—')}</td><td class="num">${item.sendMbps === null ? '<span class="faint">忙或失败</span>' : formatMbps(item.sendMbps)}</td><td class="num">${item.recvMbps === null ? '<span class="faint">忙或失败</span>' : formatMbps(item.recvMbps)}</td><td class="num">${Number.isFinite(item.latencyMs) ? `${item.latencyMs} ms` : '—'}</td></tr>`).join('')}</tbody></table></div>
-      <p class="muted small">YABS 的 iperf 节点都在境外，不能代表到国内的速度；国内方向请看“线路”页。</p>` : '<p class="muted small">未运行 iperf。</p>'}`;
+` : '<p class="muted small">未运行 iperf。</p>'}`;
 }
 
 // ---------- Routes ----------

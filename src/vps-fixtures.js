@@ -66,6 +66,47 @@ const feeds = {
   sources: { let: { ok: true, fetchedAt: new Date(hoursAgo(0.2)).toISOString() }, nodeseek: { ok: true, fetchedAt: new Date(hoursAgo(0.2)).toISOString() }, v2ex: { ok: false, stale: true, error: 'upstream-timeout', fetchedAt: new Date(hoursAgo(5)).toISOString() }, meowvps: { ok: true, fetchedAt: new Date(hoursAgo(0.2)).toISOString() } },
 };
 
+// ---------- Node board ----------
+
+// [id, merchant, cc, region, city, cityEn, title, host part, routes, offer, rtt per carrier, loss pattern, registry, risk, ASN]
+const NODE_ROWS = [
+  ['mock-bwg-lax', 'bandwagonhost', 'US', 'US-W', '洛杉矶', 'Los Angeles', '洛杉矶 DC6 CN2 GIA-E', 11, ['ct_cn2_gia', 'cu_9929', 'cm_cmin2'], [[2, 8], [1024, 16384], [20, 320], 'SSD', [2500, 10000], [1000, 10000], 49.99, 'USD', 3], [148, 139, 162], 'clean', 'US', 8, 64500],
+  ['mock-dmit-lax', 'dmit', 'US', 'US-W', '洛杉矶', 'Los Angeles', '洛杉矶 Premium', 12, ['ct_cn2_gia', 'cu_9929', 'cm_cmin2'], [[1, 8], [2048, 16384], [20, 160], 'SSD', [1000, 10000], [1500, 10000], 10.9, 'USD', 1], [151, 143, 158], 'evening', 'US', 12, 64501],
+  ['mock-vps-hkg', 'v-ps', 'HK', 'HK', '香港', 'Hong Kong', '香港 Starter', 13, ['ct_cn2_gia', 'cu_4837', 'cm_cmi'], [[1, 6], [1024, 12288], [20, 180], 'NVMe', [500, 1000], [1000, 6000], 6.95, 'EUR', 1], [36, 44, 31], 'clean', 'HK', 24, 64502],
+  ['mock-rn-sjc', 'racknerd', 'US', 'US-W', '圣何塞', 'San Jose', '圣何塞 KVM', 14, null, [[1, 4], [1024, 6144], [20, 140], 'SSD', [1000, 1000], [2000, 12000], 11.29, 'USD', 12], [212, 188, 236], 'bad', 'US', 41, 64503],
+  ['mock-htz-fsn', 'hetzner-cloud', 'DE', 'DE', '法尔肯施泰因', 'Falkenstein', '法尔肯施泰因 CX', 15, null, [[2, 16], [4096, 32768], [40, 320], 'NVMe', [1000, 1000], [20000, 20000], 3.49, 'EUR', 1], [244, 231, 268], 'evening', 'DE', 33, 64504],
+  ['mock-dmit-tyo', 'dmit', 'JP', 'JP', '东京', 'Tokyo', '东京 Premium', 16, ['ct_cn2_gia', null, 'cm_cmi'], [[1, 4], [1024, 8192], [20, 80], 'SSD', [500, 1000], [500, 3000], 21.9, 'USD', 1], [62, 71, 88], 'clean', 'US', 19, 64501],
+  ['mock-vps-sgp', 'v-ps', 'SG', 'SG', '新加坡', 'Singapore', '新加坡 Starter', 17, null, null, [78, 96, 74], 'down', 'SG', null, 64502],
+];
+const nodeIp = host => `192.0.2.${host}`;
+const nodeList = {
+  updated: '2026-12-15',
+  nodes: NODE_ROWS.map(([id, merchant, cc, region, city, cityEn, title, host, routes, offer]) => ({
+    id, merchant, title, cc, region, city, cityEn, dc: null, ip: nodeIp(host), host: null, ipSource: 'https://example.com/looking-glass',
+    routes: routes && { ct: routes[0], cu: routes[1], cm: routes[2] }, routesSource: null,
+    offer: offer && { name: '模拟套餐', vcpu: offer[0], ramMB: offer[1], diskGB: offer[2], disk: offer[3], portMbps: offer[4], trafficGB: offer[5], price: { amount: offer[6], currency: offer[7], months: offer[8] }, source: 'https://example.com/plans' },
+  })),
+};
+/** Samples every three hours; `from` and `to` count patrols back from now, so the snapshot and the backend overlap. */
+function nodeRecords(from, to) {
+  return Object.fromEntries(NODE_ROWS.map((row, rowIndex) => {
+    const [, , , , , , , host, , , rtts, pattern, registry, risk, asn] = row;
+    const pings = [];
+    for (let back = from; back >= to; back -= 1) {
+      const sample = { at: hoursAgo(back * 3 + 0.3) };
+      const evening = back % 8 < 2;
+      ['CT', 'CU', 'CM'].forEach((key, index) => {
+        const wobble = ((back * 7 + index * 5 + rowIndex * 3) % 9) - 4;
+        const dead = pattern === 'down' && (back < 2 || key === 'CT');
+        const loss = dead ? 100 : pattern === 'bad' ? [6.25, 18.75, 12.5][(back + index) % 3] : pattern === 'evening' && evening ? 6.25 : 0;
+        sample[key] = [dead ? null : rtts[index] + wobble + (evening && pattern !== 'clean' ? 38 : 0), loss, PROBES[key][back % 2].city];
+      });
+      pings.push(sample);
+    }
+    return [row[0], { ip: nodeIp(host), attrs: { registry, asn: `AS${asn}`, org: 'Example Hosting', risk, type: 'hosting', vpn: null, proxy: null }, pings }];
+  }));
+}
+
 // ---------- Globalping ----------
 
 const PROBES = {
@@ -132,7 +173,7 @@ function backend(url, method, scenario) {
   const params = url.searchParams;
   if (scenario === 'down') throw new TypeError('Failed to fetch');
   if (path === '/health') {
-    const vps = scenario === 'old' ? [] : ['vps-results', 'vps-reviews', 'vps-feeds'];
+    const vps = scenario === 'old' ? [] : ['vps-results', 'vps-reviews', 'vps-feeds', 'vps-nodes'];
     return json(200, { status: 'ok', apiVersion: scenario === 'old' ? 5 : 6, routes: ['ip-lookup', 'seen', 'turnstile-verify', ...vps] });
   }
   if (scenario === 'old') return json(404, { status: 'error', errorCode: 'not-found', error: '没有这个接口' });
@@ -171,6 +212,7 @@ function backend(url, method, scenario) {
     for (const item of reviews) { summary[item.merchant] ||= { count: 0, total: 0 }; summary[item.merchant].count += 1; summary[item.merchant].total += item.rating; }
     return json(200, { status: 'ok', summary: Object.fromEntries(Object.entries(summary).map(([id, item]) => [id, { count: item.count, rating: item.total / item.count }])), reviews });
   }
+  if (path === '/v1/vps/nodes') return json(200, { status: 'ok', nodes: nodeRecords(16, 0), lastPatrol: hoursAgo(0.3), intervalSeconds: 10800 });
   if (path === '/v1/vps/feeds') return json(200, { status: 'ok', ...feeds });
   return json(404, { status: 'error', errorCode: 'not-found', error: '没有这个接口' });
 }
@@ -194,6 +236,8 @@ export function install() {
     const url = new URL(typeof input === 'string' ? input : input.url, location.href);
     const method = String(init.method || 'GET').toUpperCase();
     await new Promise(resolve => setTimeout(resolve, 120));
+    if (url.origin === location.origin && url.pathname.endsWith('/data/vps-nodes.json')) return json(200, nodeList);
+    if (url.origin === location.origin && url.pathname.endsWith('/data/vps-snapshot.json')) return json(200, { nodes: nodeRecords(23, 12) });
     if (url.origin === location.origin) return realFetch(input, init);
     if (url.hostname === 'api.globalping.io') return globalping(url, method, init.body, scenario);
     if (url.hostname === 'api.frankfurter.dev') {

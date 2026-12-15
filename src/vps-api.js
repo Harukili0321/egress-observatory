@@ -85,6 +85,7 @@ export const getResult = (id, signal) => backend(`/v1/vps/result${query({ id })}
 export const listResults = ({ merchant, kind, limit, before } = {}, signal) => backend(`/v1/vps/results${query({ merchant, kind, limit, before })}`, { signal });
 export const submitReview = (payload, signal) => backend('/v1/vps/review', { method: 'POST', body: payload, signal, timeout: 20000 });
 export const listReviews = (merchant, signal) => backend(`/v1/vps/reviews${query({ merchant })}`, { signal });
+export const getNodes = signal => backend('/v1/vps/nodes', { signal });
 export const getFeeds = signal => backend('/v1/vps/feeds', { signal, timeout: 30000 });
 
 // ---------- Globalping ----------
@@ -110,13 +111,23 @@ export function checkTarget(input) {
  * Run one Globalping measurement and poll it until it finishes. onUpdate receives partial results.
  * Returns { ok, id, data } or { ok:false, error, retryAfter }.
  */
+// One wait for the whole page after a 429, whichever button ran into it.
+let globalpingHold = 0;
+export const globalpingWait = () => Math.max(0, Math.ceil((globalpingHold - Date.now()) / 1000));
+const limited = (error, seconds, id) => {
+  const retryAfter = Math.min(Number(seconds) > 0 ? Number(seconds) : 60, 3600);
+  globalpingHold = Math.max(globalpingHold, Date.now() + retryAfter * 1000);
+  return { ok: false, status: 429, error, retryAfter, id };
+};
+
 export async function runGlobalping(body, { signal, onUpdate, timeout = 90000 } = {}) {
+  if (globalpingWait()) return { ok: false, status: 429, error: 'Globalping 的匿名额度用完了，已暂停', retryAfter: globalpingWait() };
   const created = await request(GLOBALPING, { method: 'POST', body, signal, timeout: 15000, retries: 0 });
+  if (created.status === 429) return limited('Globalping 的匿名额度用完了，已暂停', created.retryAfter);
   if (!created.ok) {
     const detail = created.data?.error;
     const params = detail?.params ? Object.values(detail.params).join('；') : '';
-    const error = created.status === 429 ? 'Globalping 的匿名额度用完了，已暂停'
-      : created.status === 422 ? '所选运营商现在没有可用的国内探针'
+    const error = created.status === 422 ? '所选运营商现在没有可用的国内探针'
         : created.status === 400 ? `Globalping 拒绝了参数${params ? `：${params}` : ''}`
           : created.error;
     return { ok: false, error, retryAfter: created.retryAfter, status: created.status };
@@ -132,7 +143,7 @@ export async function runGlobalping(body, { signal, onUpdate, timeout = 90000 } 
       onUpdate?.(polled.data);
       if (polled.data?.status !== 'in-progress') return { ok: true, id, data: polled.data };
     } else if (polled.status === 429) {
-      return { ok: false, error: 'Globalping 读取过于频繁，已暂停', retryAfter: polled.retryAfter, id };
+      return limited('Globalping 读取过于频繁，已暂停', polled.retryAfter, id);
     } else if (polled.code === 'aborted') {
       return { ok: false, error: '已取消', id };
     }
