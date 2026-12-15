@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="VPS 测评：比较商家官网价格与宣称线路，提交 YABS 跑分，识别三网回程线路，从国内探针测去程与延迟，并收集访客评价。">
+  <meta name="description" content="VPS 测评：按节点实测电信、联通、移动的延迟与丢包，对照 IP 质量、线路和价格，另有跑分、回程识别与访客评价。">
   <meta name="theme-color" content="#f7f7fa">
   <meta name="color-scheme" content="light dark">
   <script>
@@ -19,7 +19,7 @@
   <title>VPS 测评 · Egress</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css?v=3.12">
-  <link rel="stylesheet" href="./vps.css?v=1">
+  <link rel="stylesheet" href="./vps.css?v=2">
   <!-- Cache versions for this page. Shared modules (config, util, captcha) use the same version as index.html. -->
   <script type="importmap">
   {
@@ -27,17 +27,19 @@
       "./config.js": "./config.js?v=cloud3",
       "./src/captcha.js": "./src/captcha.js?v=4.3",
       "./src/util.js": "./src/util.js?v=4.1",
-      "./src/vps-api.js": "./src/vps-api.js?v=1",
+      "./src/vps-api.js": "./src/vps-api.js?v=2",
       "./src/vps-bench.js": "./src/vps-bench.js?v=1",
-      "./src/vps-catalog.js": "./src/vps-catalog.js?v=1",
-      "./src/vps-fixtures.js": "./src/vps-fixtures.js?v=1",
+      "./src/vps-board.js": "./src/vps-board.js?v=1",
+      "./src/vps-catalog.js": "./src/vps-catalog.js?v=2",
+      "./src/vps-fixtures.js": "./src/vps-fixtures.js?v=2",
       "./src/vps-mock.js": "./src/vps-mock.js?v=1",
+      "./src/vps-nodes.js": "./src/vps-nodes.js?v=1",
       "./src/vps-route.js": "./src/vps-route.js?v=1",
-      "./src/vps-views.js": "./src/vps-views.js?v=2"
+      "./src/vps-views.js": "./src/vps-views.js?v=3"
     }
   }
   </script>
-  <script type="module" src="./src/vps-main.js?v=2"></script>
+  <script type="module" src="./src/vps-main.js?v=3"></script>
   <script type="module" src="./src/shell.js?v=1"></script>
 </head>
 <body>
@@ -46,33 +48,51 @@
     <a class="brand" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3.5 9h17M3.5 15h17"/></svg><span>Egress</span><em>VPS 测评</em></a>
     <nav class="page-switch" aria-label="切换页面"><a href="./">IP 检测</a><a href="./vps.html" aria-current="page">VPS 测评</a></nav>
     <nav aria-label="页面">
-      <a class="nav-link" href="#plans">方案</a><a class="nav-link" href="#bench">跑分</a><a class="nav-link" href="#route">线路</a><a class="nav-link" href="#reviews">评价</a><a class="nav-link" href="https://github.com/Harukili0321/egress-observatory" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      <a class="nav-link" href="#plans">节点榜</a><a class="nav-link" href="#catalog">套餐</a><a class="nav-link" href="#bench">跑分</a><a class="nav-link" href="#route">线路</a><a class="nav-link" href="#reviews">评价</a><a class="nav-link" href="https://github.com/Harukili0321/egress-observatory" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
       <button id="theme-toggle" type="button" class="theme-toggle" aria-label="切换到深色"><svg class="ico-sun" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg><svg class="ico-moon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6z"/></svg><span class="theme-label">深色</span></button>
       <button id="menu-btn" type="button" class="menu-btn" aria-expanded="false" aria-controls="menu-sheet" aria-label="菜单"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg></button>
     </nav>
-    <div id="menu-sheet" class="menu-sheet" hidden><a href="#plans">方案</a><a href="#bench">跑分</a><a href="#route">线路</a><a href="#reviews">评价</a><a href="https://github.com/Harukili0321/egress-observatory" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
+    <div id="menu-sheet" class="menu-sheet" hidden><a href="#plans">节点榜</a><a href="#catalog">套餐</a><a href="#bench">跑分</a><a href="#route">线路</a><a href="#reviews">评价</a><a href="https://github.com/Harukili0321/egress-observatory" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
   </header>
 
   <main id="main" class="wrap vps">
     <section class="vps-hero">
-      <div>
-        <h1>VPS 测评</h1>
-        <p class="lede">比较商家官网价格与宣称线路，提交 YABS 跑分，识别三网回程，从国内探针测去程和延迟，再看访客评价。所有实测与评价都是访客自报；本页不放推广链接，也不接受付费排名。</p>
-      </div>
+      <h1>VPS 测评</h1>
       <dl id="vps-stats" class="vps-stats" aria-live="polite"></dl>
     </section>
 
     <nav class="vps-tabs" aria-label="分区">
-      <a href="#plans" data-tab="plans">方案目录</a><a href="#bench" data-tab="bench">跑分</a><a href="#route" data-tab="route">线路</a><a href="#reviews" data-tab="reviews">评价</a>
+      <a href="#plans" data-tab="plans">节点榜</a><a href="#catalog" data-tab="catalog">套餐与商家</a><a href="#bench" data-tab="bench">跑分</a><a href="#route" data-tab="route">线路</a><a href="#reviews" data-tab="reviews">评价</a>
     </nav>
 
-    <!-- 方案目录 -->
-    <section id="panel-plans" class="vps-panel" aria-label="方案目录">
+    <!-- 节点榜 -->
+    <section id="panel-plans" class="vps-panel" aria-label="节点榜">
+      <div class="nb-bar">
+        <div id="nb-regions" class="nb-chips" role="group" aria-label="地区"></div>
+        <div class="nb-tools">
+          <div id="nb-toggles" class="nb-chips" role="group" aria-label="筛选"></div>
+          <input id="nb-q" type="search" placeholder="商家、机房、IP 或 ASN" aria-label="搜索节点" autocomplete="off">
+          <input id="nb-max" type="number" min="0" step="1" inputmode="decimal" placeholder="月价上限" aria-label="月价上限">
+          <div id="nb-sort" class="nb-seg" role="group" aria-label="排序"></div>
+          <div class="nb-seg" role="group" aria-label="币种"><button type="button" data-cur="CNY" aria-pressed="true">¥</button><button type="button" data-cur="USD" aria-pressed="false">$</button></div>
+          <div class="nb-seg" role="group" aria-label="布局"><button type="button" data-layout="rows" aria-pressed="true">列表</button><button type="button" data-layout="cards" aria-pressed="false">卡片</button></div>
+        </div>
+      </div>
+      <p id="nb-note" class="nb-note" role="status" hidden><span id="nb-note-text"></span><button type="button" class="link-btn" data-patrol>重新读取</button></p>
+      <div id="nb-head" class="nb-head" hidden><span>实测分</span><span>节点</span><span class="nb-legend">三网实测<em>柱高是延迟，颜色是丢包</em><i class="k-good"></i>无<i class="k-warn"></i>10% 以内<i class="k-bad"></i>更高</span><span>IP 与线路</span><span>配置</span><span class="num">月价</span><span></span></div>
+      <p id="nb-key" class="nb-legend nb-key" hidden><em>柱高是延迟，颜色是丢包</em><i class="k-good"></i>无<i class="k-warn"></i>10% 以内<i class="k-bad"></i>更高</p>
+      <ul id="nb-list" class="nb-list"></ul>
+      <p id="nb-empty" class="nb-empty">正在读取节点…</p>
+      <div id="nb-tray" class="nb-tray" hidden></div>
+    </section>
+
+    <!-- 套餐与商家 -->
+    <section id="panel-catalog" class="vps-panel" aria-label="套餐与商家" hidden>
       <div class="filters">
         <label class="field grow"><span>搜索</span><input id="f-q" type="search" placeholder="商家、别名、套餐或机房" autocomplete="off"></label>
         <label class="field"><span>地区</span><select id="f-region"><option value="">全部</option><option value="HK">香港</option><option value="JP">日本</option><option value="SG">新加坡</option><option value="KR">韩国</option><option value="TW">台湾</option><option value="US">美国</option><option value="EU">欧洲</option><option value="OTHER">其他</option></select></label>
         <label class="field"><span>用途</span><select id="f-use"><option value="">全部</option><option value="line">线路机</option><option value="general">通用</option><option value="cloud">大厂云</option></select></label>
-        <label class="field"><span>标注线路</span><select id="f-route"><option value="">不限</option><option value="premium">任一精品线路</option><option value="ct_cn2_gia">电信 CN2 GIA</option><option value="cu_9929">联通 9929</option><option value="cm_cmin2">移动 CMIN2</option><option value="cm_cmi">移动 CMI</option></select></label>
+        <label class="field"><span>线路</span><select id="f-route"><option value="">不限</option><option value="premium">任一精品线路</option><option value="ct_cn2_gia">电信 CN2 GIA</option><option value="cu_9929">联通 9929</option><option value="cm_cmin2">移动 CMIN2</option><option value="cm_cmi">移动 CMI</option></select></label>
         <label class="field"><span>月价上限</span><input id="f-max" type="number" min="0" step="1" inputmode="decimal" placeholder="不限"></label>
         <label class="field"><span>内存至少</span><select id="f-ram"><option value="">不限</option><option value="512">512 MB</option><option value="1024">1 GB</option><option value="2048">2 GB</option><option value="4096">4 GB</option><option value="8192">8 GB</option></select></label>
         <label class="field"><span>排序</span><select id="f-sort"><option value="price">月价从低到高</option><option value="ram-price">每 GB 内存月价</option><option value="traffic-price">每 TB 流量月价</option><option value="name">商家名</option></select></label>
@@ -81,12 +101,12 @@
       <p id="plan-status" class="status" aria-live="polite"></p>
       <div class="table-wrap">
         <table class="vps-table plans">
-          <thead><tr><th>商家</th><th>方案</th><th class="num">月价</th><th class="num">CPU</th><th class="num">内存</th><th class="num">硬盘</th><th class="num">流量 / 月</th><th class="num">端口</th><th>标注线路</th></tr></thead>
+          <thead><tr><th>商家</th><th>方案</th><th class="num">月价</th><th class="num">CPU</th><th class="num">内存</th><th class="num">硬盘</th><th class="num">流量 / 月</th><th class="num">端口</th><th>线路</th></tr></thead>
           <tbody id="plan-body"></tbody>
         </table>
       </div>
-      <p class="muted small">价格是 <span id="catalog-date"></span> 读取的官网标价，多数不含税，以结账页为准；年付、季付已折成月价。<span id="fx-note"></span>“标注线路”只来自套餐名称或官方产品页，不是实测。</p>
-      <h2 class="section-title">商家 <small>点开看宣称线路、退款与支付、访客数据和社区帖</small></h2>
+      <p class="muted small">官网标价，<span id="catalog-date"></span> 更新。<span id="fx-note"></span></p>
+      <h2 class="section-title">商家</h2>
       <ul id="merchant-grid" class="merchant-grid"></ul>
     </section>
 
@@ -110,7 +130,7 @@
           <pre id="cmd-out" class="cmd" tabindex="0"></pre>
           <div class="row"><button type="button" id="cmd-copy">复制命令</button></div>
           <p id="cmd-note" class="status"></p>
-          <p class="muted small">脚本来自 <a href="https://github.com/masonr/yet-another-bench-script" target="_blank" rel="noopener noreferrer">masonr/yet-another-bench-script</a>，运行前请先阅读。完整测试会占满 CPU、磁盘和带宽几分钟，部分商家的条款不允许，请自行确认。YABS 的 JSON 不含 IP 地址，本站也只保存白名单字段。</p>
+          <p class="muted small">脚本：<a href="https://github.com/masonr/yet-another-bench-script" target="_blank" rel="noopener noreferrer">masonr/yet-another-bench-script</a></p>
         </div>
         <div>
           <h2 class="section-title">或者粘贴 YABS 的 JSON</h2>
@@ -120,7 +140,7 @@
         </div>
       </div>
       <div id="yabs-out" class="yabs-out"></div>
-      <h2 class="section-title">最近的跑分 <small>访客自报，按提交时间倒序</small></h2>
+      <h2 class="section-title">最近的跑分</h2>
       <div class="filters"><label class="field"><span>商家</span><select id="bench-merchant"></select></label></div>
       <div class="table-wrap">
         <table class="vps-table">
@@ -135,7 +155,7 @@
     <!-- 线路 -->
     <section id="panel-route" class="vps-panel" aria-label="线路" hidden>
       <h2 class="section-title">回程：在 VPS 上追踪到国内</h2>
-      <p class="muted small">在 VPS 上运行 <a href="https://github.com/oneclickvirt/backtrace" target="_blank" rel="noopener noreferrer">backtrace</a>、<a href="https://github.com/nxtrace/NTrace-core" target="_blank" rel="noopener noreferrer">NextTrace</a>（可加 <code>--json</code>）或 <code>mtr -rwz</code>，把整段输出粘贴到下面。页面在本机识别 CN2 GIA / GT、CTGNet、163、9929、CUG、4837、CMIN2、CMI、CMNET；跳点地址不上传。</p>
+      <p class="muted small">在 VPS 上运行 <a href="https://github.com/oneclickvirt/backtrace" target="_blank" rel="noopener noreferrer">backtrace</a>、<a href="https://github.com/nxtrace/NTrace-core" target="_blank" rel="noopener noreferrer">NextTrace</a>（可加 <code>--json</code>）或 <code>mtr -rwz</code>，把整段输出粘贴到下面。</p>
       <textarea id="trace-input" rows="9" spellcheck="false" placeholder="backtrace 输出、NextTrace 文本或 JSON、mtr 报告、traceroute 输出"></textarea>
       <div class="filters">
         <label class="field"><span>方向</span><select id="trace-direction"><option value="return">回程（在 VPS 上测到国内）</option><option value="outbound">去程（在国内测到 VPS）</option></select></label>
@@ -158,7 +178,7 @@
       </details>
 
       <h2 class="section-title">去程与延迟：从国内探针测 VPS</h2>
-      <p class="muted small">由 <a href="https://globalping.io/" target="_blank" rel="noopener noreferrer">Globalping</a> 在中国大陆的电信（AS4134）、联通（AS4837）、移动（AS9808）志愿者探针发起。填写的地址会发给 Globalping，测量结果在 Globalping 公开保存约 6 个月，知道测量 ID 的人都能读取；匿名额度每小时 250 次。</p>
+      <p class="muted small">由 <a href="https://globalping.io/" target="_blank" rel="noopener noreferrer">Globalping</a> 的电信、联通、移动探针发起，目标地址和结果会在 Globalping 公开保存约 6 个月。</p>
       <div class="filters">
         <label class="field grow"><span>VPS 地址</span><input id="gp-target" placeholder="公网 IP 或域名" autocomplete="off" spellcheck="false"></label>
         <div class="field"><span>运营商</span><div class="checks inline"><label><input type="checkbox" id="gp-ct" checked> 电信</label><label><input type="checkbox" id="gp-cu" checked> 联通</label><label><input type="checkbox" id="gp-cm" checked> 移动</label></div></div>
@@ -171,7 +191,6 @@
 
       <h2 class="section-title">线路类型对照</h2>
       <div class="table-wrap"><table class="vps-table"><thead><tr><th>线路</th><th>骨干 AS</th><th>说明</th></tr></thead><tbody id="route-ref"></tbody></table></div>
-      <p class="muted small">判断依据是追踪里出现的骨干网地址段（59.43 为 CN2，202.97 前半段为 163）和工具标注的 AS 号；同一运营商出现多条路径时记为“动态混合”。规则与局限见 <a href="https://github.com/Harukili0321/egress-observatory/blob/master/docs/vps-research.md" target="_blank" rel="noopener noreferrer">调研记录</a>。</p>
     </section>
 
     <!-- 评价 -->
@@ -208,19 +227,17 @@
             <div id="rvf-turnstile" class="turnstile"></div>
             <div class="row"><button type="submit" id="rvf-submit" class="accent" disabled>提交评价</button></div>
             <p id="rvf-status" class="status" aria-live="polite"></p>
-            <p class="muted small">不收集联系方式。为限制刷评，服务器只以加盐哈希记录提交来源，不保存 IP。评价是访客的个人体验，本站不核实内容。</p>
           </form>
         </div>
       </div>
 
-      <h2 class="section-title">社区动态 <small>只显示标题、链接和时间</small></h2>
+      <h2 class="section-title">社区动态</h2>
       <div class="filters">
         <div class="field"><span>来源</span><div class="seg" role="group" aria-label="来源"><button type="button" class="chip-btn" data-source="let" aria-pressed="true">LowEndTalk</button><button type="button" class="chip-btn" data-source="nodeseek" aria-pressed="true">NodeSeek</button><button type="button" class="chip-btn" data-source="v2ex" aria-pressed="true">V2EX</button><button type="button" class="chip-btn" data-source="meowvps" aria-pressed="true">MeowVPS</button></div></div>
         <label class="field check"><span>&nbsp;</span><span><input type="checkbox" id="feed-match"> 只看目录里的商家</span></label>
       </div>
       <p id="feed-status" class="status" aria-live="polite"></p>
       <ul id="feed-list" class="feed-list"></ul>
-      <p class="muted small">来源：LowEndTalk Offers、NodeSeek、V2EX VPS 节点、MeowVPS 测评文章的公开 RSS，由本站后端每 30 分钟读取一次。帖子内容请到原站阅读。</p>
 
       <h2 class="section-title">其他测评站</h2>
       <ul class="inline-list">
@@ -231,11 +248,13 @@
       </ul>
     </section>
 
+    <dialog id="node-dialog" class="vps-dialog node-drawer" aria-label="节点详情"><div id="node-body"></div><p id="node-live" class="sr-only" aria-live="polite"></p></dialog>
+    <dialog id="compare-dialog" class="vps-dialog" aria-label="节点对比"><div id="compare-body"></div></dialog>
     <dialog id="merchant-dialog" class="vps-dialog" aria-label="商家详情"><div id="dlg-body"></div></dialog>
+    <div id="nb-tip" class="nb-tip" role="tooltip" hidden></div>
 
     <footer class="footer">
-      <p class="muted small">方案价格、宣称线路和说明来自商家官网与公开帖子（读取日期见上），访客跑分、线路报告和评价是访客自报，本站只校验格式。线路识别规则、数据来源与局限见 <a href="https://github.com/Harukili0321/egress-observatory/blob/master/docs/vps-research.md" target="_blank" rel="noopener noreferrer">调研记录</a>。</p>
-      <p class="muted small">隐私：页面不设账号、没有第三方统计。跑分只保存 YABS 的白名单字段，线路报告不含跳点地址；提交方只以加盐哈希记录用于限流。去程测量的目标地址会发给 Globalping；汇率由浏览器直接读取 Frankfurter。</p>
+      <p class="foot-links"><a href="https://github.com/Harukili0321/egress-observatory/blob/master/docs/vps-research.md" target="_blank" rel="noopener noreferrer">数据与评分方法</a><a href="https://github.com/Harukili0321/egress-observatory#隐私" target="_blank" rel="noopener noreferrer">隐私</a></p>
     </footer>
   </main>
 </body>

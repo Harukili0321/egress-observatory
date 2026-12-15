@@ -34,14 +34,15 @@ Egress 联合 20 多个 IP 数据库、16 个 DNS 黑名单、17 个威胁、代
 
 ## VPS 测评
 
-顶部的 **IP 检测 / VPS 测评** 切换到 `vps.html`，分四个标签：
+顶部的 **IP 检测 / VPS 测评** 切换到 `vps.html`，分五个标签：
 
-- **方案目录**：44 家商家、75 个方案的官网价格与宣称线路（2026-12-15 读取），可按地区、用途、宣称线路、月价上限和内存筛选，价格按 Frankfurter 汇率折算成人民币或美元的月价。点商家名查看退款说明、各机房宣称的三网线路、带原帖链接的用户反馈、访客数据和第三方测评链接。
+- **节点榜**：201 个节点、51 家商家的公开测试 IP，每三小时从国内电信、联通、移动各测一次。每行一个节点：实测分、三网延迟与丢包（含最近 24 次的历史条）、原生 / 广播 IP、IP 风险、ASN、宣称线路、配置范围和月价。可按地区、精品线路、原生 IP、延迟、零丢包和月价筛选，按实测分、延迟、价格或 IP 风险排序，切换列表 / 卡片；点开节点能看得分构成、当场再测一次、追踪去程，或把 IP 带去做完整检测；最多选 4 个并排对比。
+- **套餐与商家**：76 家商家、75 个方案的官网价格与宣称线路（2026-12-15 读取），可按地区、用途、宣称线路、月价上限和内存筛选，价格按 Frankfurter 汇率折算成人民币或美元的月价。点商家名查看退款说明、各机房宣称的三网线路、带原帖链接的用户反馈、访客数据和第三方测评链接。
 - **跑分**：生成带商家、机房、套餐标注的 `yabs.sh -s` 命令，YABS 跑完会把结果发到本站，并在终端打印结果页链接；也可以粘贴 YABS 的输出，先在本机预览再提交。结果页把 Geekbench（同一版本）和 4K IOPS 与最近 50 份跑分的中位数比较，样本少于 5 份时不比较。
 - **线路**：粘贴 backtrace、NextTrace、mtr 或 traceroute 的回程输出，在浏览器里识别 CN2 GIA / GT、CTGNet、163、9929、4837、CMIN2、CMI 等线路，提交时只上传运营商、城市、线路代码、可信度与 AS 号。去程和延迟由 Globalping 在国内电信、联通、移动探针上测 mtr 与 Ping，并标注是否晚高峰。
 - **评价**：总评加网络、稳定、性能、售后、性价比五个分项，经 Turnstile 验证、审核后公开；下方是 LowEndTalk、NodeSeek、V2EX 与 MeowVPS 的公开动态标题，可只看目录里的商家。
 
-目录不放推广链接，也不接受付费排名；跑分、线路和评价都是访客自报，本站只校验格式。调研记录、线路识别规则和接口见 [docs/vps-research.md](docs/vps-research.md)。
+目录和榜单不放推广链接，也不接受付费排名；跑分、线路和评价都是访客自报，本站只校验格式。实测分的算法见 [SCORING.md](SCORING.md#vps-节点实测分)，调研记录、线路识别规则和接口见 [docs/vps-research.md](docs/vps-research.md)。
 
 ## 检测内容
 
@@ -179,6 +180,8 @@ python local_server.py
 | `src/page-lookups.js`、`src/provider-pages.js`、`src/page-extract.js`、`src/page-providers.js`、`src/ipinfo-page.js`、`src/ipsuper.js`、`src/supplements.js` | 来源网页读取与第三方补全 |
 | `local_server.py`、`provider_pages.py` | 本机启动器与来源网页读取 |
 | `vps.html`、`vps.css`、`src/vps-main.js` | VPS 测评页的入口、样式与编排 |
+| `src/vps-board.js`、`src/vps-nodes.js` | 节点榜的界面，节点数据的合并、评分与筛选 |
+| `data/vps-nodes.json`、`data/vps-snapshot.json` | 节点列表（人工维护），随站点发布的一份巡检快照 |
 | `src/vps-catalog.js` | 商家与方案目录（人工维护） |
 | `src/vps-bench.js`、`src/vps-route.js` | YABS 解析与比较、回程与去程线路识别 |
 | `src/vps-api.js`、`src/vps-views.js` | 后端、Globalping 与汇率请求，页面片段 |
@@ -209,7 +212,7 @@ python local_server.py
 
 被检测的 IP 会发送给上面列出的数据服务；连接实测会让浏览器访问 STUN、bash.ws、ip-api EDNS、tcpip.incolumitas.com、Cloudflare 与 Google。页面没有账号或第三方统计，导出报告在浏览器本地生成。为了估计共享人数，本站 API 会记录每次检测的目标 IP 与查询方，查询方只以加盐哈希保存（盐值随机生成、只存在服务端数据库），不保存查询者 IP 或浏览器标识原文；超过 30 天的记录不再计入，并在之后任何一次检测时删除；浏览器里保存一个随机生成的匿名标识。你在页面上填写的 API key 只保存在浏览器里，只发送给对应的服务。
 
-VPS 测评页：跑分只保存 YABS 的白名单字段（不含 IP）；回程的跳点地址只在浏览器里处理，线路报告只含运营商、城市、线路代码、可信度和 AS 号；评价不收集联系方式。提交来源只以加盐哈希保存，用于限流和处理滥用，不保存提交者 IP。去程和 Ping 会把你填写的 VPS 地址发给 Globalping，测量结果在 Globalping 公开保存，最长约 6 个月；汇率由浏览器直接读取 Frankfurter；社区动态由后端读取四个固定的公开 RSS，只保留标题、链接和时间。
+VPS 测评页：跑分只保存 YABS 的白名单字段（不含 IP）；回程的跳点地址只在浏览器里处理，线路报告只含运营商、城市、线路代码、可信度和 AS 号；评价不收集联系方式。提交来源只以加盐哈希保存，用于限流和处理滥用，不保存提交者 IP。节点榜只测商家公开的测试 IP，“现在测一次”由你的浏览器直接请求 Globalping；去程和 Ping 会把你填写的 VPS 地址发给 Globalping，测量结果在 Globalping 公开保存，最长约 6 个月；汇率由浏览器直接读取 Frankfurter；社区动态由后端读取四个固定的公开 RSS，只保留标题、链接和时间。
 
 ## 参与开发
 
