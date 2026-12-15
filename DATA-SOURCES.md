@@ -1,6 +1,6 @@
 # 公开查询服务的间接补充
 
-更新日期：2026-12-13。
+更新日期：2026-12-15。
 
 本站只把实际返回、且与目标 IP 一致的字段纳入结果。间接来源保留服务名称、版本或缓存时间；没有证据的原始数据库名称继续保持未确认。
 
@@ -168,3 +168,16 @@ IPOK 补充覆盖其已返回的 IPHub、vpnapi.io、Scamalytics、IPQS、ip-api
 网站接口已用 key 返回 CrowdSec 结果时，插件跳过这个页面，不消耗访客额度。网页与接口的结果按同一个 CrowdSec 来源合并，只计一份权重。服务器端的网页查询不读取 CrowdSec，避免所有访客共用服务器出口的额度。
 
 登录 CrowdSec 的浏览器改由控制台会话取回记录，额度更高，但页面不再请求公开接口。这时有上报的地址照常读取；没有上报的地址无法确认，查询详情显示读取失败，不会记为“未上报”。登录状态尚未实际观察。
+
+## VPS 测评页的来源
+
+下面的来源只用于 `vps.html`，不参与 IP 评分。
+
+- **商家官网**：目录里的价格、配置、宣称线路和退款说明，2026-12-15 读取，每个方案附官网链接；页面运行时不读取商家网站。宣称线路不等于实测。
+- **[Frankfurter](https://frankfurter.dev/)**：`https://api.frankfurter.dev/v1/latest`，欧洲央行参考汇率，浏览器直接读取、无需 key；读取失败时用目录里的备用汇率并标明日期。
+- **[Globalping](https://globalping.io/)**：`https://api.globalping.io/v1/measurements`，从中国大陆电信（AS4134）、联通（AS4837）、移动（AS9808）的探针发起 mtr 和 Ping，浏览器直接调用。匿名额度每小时 250 次，限流时显示等待时间并停止。
+- **访客提交**：YABS 跑分、backtrace / NextTrace / mtr 的回程识别结果和评价都是访客自报，本站只校验格式。
+- **社区动态**：LowEndTalk Offers、NodeSeek、V2EX VPS 节点、MeowVPS 测评文章的公开 RSS，由后端每 30 分钟读取一次，只保留标题、链接和发布时间。
+- **MeowVPS 与 NodeQuality**：目录给部分商家附 MeowVPS 商家页链接；NodeQuality 报告页需要人机验证，只作为评价里的外链。
+
+条款、取舍和线路识别规则见 [docs/vps-research.md](docs/vps-research.md)。

@@ -14,7 +14,7 @@
 
 - `python local_server.py` 启动页面 `http://127.0.0.1:4187/` 和本机网页查询服务 `127.0.0.1:4188`；Windows 也可双击 `启动网站.cmd`。
 - 网页查询的可选依赖通过 `python -m pip install -r requirements.txt`、`python -m playwright install chromium` 安装。
-- `?mock=1` 是开发演示入口，`scenario=clean|datacenter|partial|ratelimit|timeout` 切换模拟数据。它只能说明模拟界面的表现；来源可用性和线上行为必须实际观察。
+- `?mock=1` 是开发演示入口，`scenario=clean|datacenter|partial|ratelimit|timeout` 切换模拟数据；VPS 测评页 `vps.html?mock=1` 用 `scenario=normal|old|down|ratelimit`。它只能说明模拟界面的表现；来源可用性和线上行为必须实际观察。
 - 网站为原生 ES modules，没有 npm 构建步骤或 npm 运行依赖。线上后端单独维护，本仓库包含前端与本机服务；源码不能证明线上后端或已安装扩展的状态。
 
 ## 完成证据
@@ -34,7 +34,7 @@
 
 ## 前端、本机服务与扩展
 
-- 模块缓存版本集中在 `index.html`：改了哪个模块，就更新 import map 里它的 `?v=`（`src/main.js` 在其 `<script>` 标签，CSS 在 `<link>`）；模块之间的 `import` 不带 `?v=`。
+- 模块缓存版本集中在 `index.html` 与 `vps.html`：改了哪个模块，就更新 import map 里它的 `?v=`（`src/main.js`、`src/vps-main.js` 在各自的 `<script>` 标签，CSS 在 `<link>`）；两页共用的模块两处都要更新；模块之间的 `import` 不带 `?v=`。
 - `browser-helper/` 的 `page-extract.js`、`page-providers.js`、`util.js` 与 `src/` 同名文件保持一致。
 - 扩展改动升级 manifest 版本并运行 `python browser-helper/pack.py`；保留旧离线 ZIP。源码和 ZIP 完成后仍需区分浏览器实际安装版本与商店上架状态。
 - 保持来源消息校验、目标核对、会话隔离、取消与临时标签清理；CAPTCHA 保留人工入口。

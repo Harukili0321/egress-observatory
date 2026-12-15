@@ -125,6 +125,10 @@ python -m playwright install chromium
 
 模拟模式只接受文档保留地址。输入框里填的任何文档保留地址都会被当作本机出口：出口识别、连接实测等 fixture 都改用这个地址回答，所以每个地址都能看到连接实测。地址栏加 `&self=0`（或点横幅上的“改为检测别人的 IP”）则保持场景自己的出口，输入其他地址时显示“检测别人的 IP”的页面。新增数据源时要在 fixture 里补上回答：没有 fixture 的请求一律返回 404，并在控制台打印警告，不会发到外网。
 
+VPS 测评页有自己的模拟入口 <http://127.0.0.1:4187/vps.html?mock=1>，同样只在 `localhost` / `127.0.0.1` 生效。后端、Globalping 和 Frankfurter 都由 `src/vps-fixtures.js` 回答，评价提交跳过人机验证。`scenario` 可选 `normal`（默认）、`old`（后端还没有 VPS 接口）、`down`（后端无法连接）、`ratelimit`（提交与 Globalping 返回 429）。Globalping 的目标请填域名：页面在发出前就会拒绝文档保留地址。
+
+维护者在本机运行后端时，可以加 `?api=http://127.0.0.1:端口` 让 VPS 页改用它（只在本地页面生效）；要提交评价，再加 `&captchaTest=1`。
+
 ### 换行符
 
 `.gitattributes` 已经统一了换行符：仓库内都是 LF，`.cmd`、`.bat`、`.ps1` 在工作区是 CRLF。不需要改 `core.autocrlf`。如果 PR 的 diff 显示整个文件都变了，通常是编辑器改了换行符，改回 LF 即可。
@@ -143,6 +147,8 @@ python -m playwright install chromium
 
 浏览器模块通过 `?v=` 版本号刷新缓存，版本号都在 `index.html`：改了哪个文件，就只更新它自己的那一处——`styles.css` 在 `<link>`，`src/main.js` 在 `<script>` 标签，其他模块和 `config.js` 在 import map。模块之间的 `import` 写不带 `?v=` 的路径，由 import map 补上版本，所以不用再沿导入链逐层更新。新增模块时在 import map 里加一行。
 
+`vps.html` 有自己的 import map：`src/vps-*.js` 的版本号在那里，`vps.css` 在它的 `<link>`。两个页面共用 `styles.css`、`config.js`、`src/captcha.js`、`src/util.js` 和 `src/shell.js`，改这些文件时两处的版本号都要更新。
+
 ### 评分
 
 `src/score.js` 是纯函数：输入证据，输出分数和解释。改规则时同步 [SCORING.md](SCORING.md)，并从页面记录实际输入、扣分原因和导出证据。
@@ -154,6 +160,18 @@ python -m playwright install chromium
 - 同步 [README.md](README.md) 的检测内容；间接来源的依据写进 [DATA-SOURCES.md](DATA-SOURCES.md)。
 - 调试需要 key 的来源时，可以在页面的“使用自己的 API key”里填自己的 key，不消耗项目额度。`?mock=1` 下不会使用这些 key，面板也会隐藏。
 - 这类来源放在 `src/own-keys.js`，只能加入允许浏览器跨域调用的服务。key 不能经过后端，也不能进入结果、日志或导出报告。
+
+### VPS 商家目录
+
+`src/vps-catalog.js` 是人工维护的数据模块，页面运行时不读取商家网站。
+
+- 价格、配置和宣称线路只取商家官网或官方公告，每个方案保留 `source` 链接；没读到或无法核实的字段写 `null`，页面显示“未标”。
+- 线路只收商家明确写出的宣称（CN2 GIA、9929、CMIN2 等），实测结论来自访客提交，不写进目录。
+- 方案写明机房时填 `where` 和 `ccs`；“下单时选择机房”的方案把可选地区都写进 `ccs`；没写机房就留空，地区筛选不会选中它。
+- `incidents` 只收公开帖子里的用户反馈，写明“用户反馈”或“未核实”，附原帖链接。
+- 链接不带推广参数，目录不按付费排序。
+- 改动后更新 `CATALOG_DATE`；`FALLBACK_FX` 是 Frankfurter 读取失败时的备用汇率，更新时一并改日期。
+- 来源和判定规则写进 [docs/vps-research.md](docs/vps-research.md)。
 
 ### 后端
 
