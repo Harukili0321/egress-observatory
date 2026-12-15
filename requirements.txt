@@ -1,2 +1,2 @@
 # Optional local provider-page lookup runtime; the static site needs no Python packages.
-playwright==1.65.3
+playwright==1.66.0
