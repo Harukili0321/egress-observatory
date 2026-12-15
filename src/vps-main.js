@@ -144,6 +144,9 @@ function renderStats() {
 
 // ---------- Merchant dialog ----------
 
+/** Newest records read for one merchant, benchmarks and route reports together. */
+const VISITOR_SAMPLE = 50;
+
 async function openMerchant(id) {
   const merchant = byId.get(id);
   const dialog = $('merchant-dialog');
@@ -156,12 +159,13 @@ async function openMerchant(id) {
   const note = backendNote('vps-results', '访客数据');
   if (note) { $('dlg-visitor').innerHTML = `<p class="muted small">${esc(note)}</p>`; return; }
   const [results, reviews] = await Promise.all([
-    api.listResults({ merchant: id, limit: 50 }),
+    api.listResults({ merchant: id, limit: VISITOR_SAMPLE }),
     hasRoute('vps-results') ? api.listReviews(id) : Promise.resolve(null),
   ]);
   if (seq !== state.dialog.seq || !$('dlg-visitor')) return;
   $('dlg-visitor').innerHTML = view.visitorBlock({
     results: results.ok ? results.data?.results : [],
+    counts: state.counts?.[id] || null, sample: VISITOR_SAMPLE,
     reviews: reviews?.ok ? reviews.data : null,
     reviewsError: reviews && !reviews.ok ? rateNote(reviews) || `读取失败：${reviews.error}` : null,
     error: results.ok ? null : rateNote(results) || `访客数据读取失败：${results.error}`,
@@ -329,7 +333,7 @@ function analyzeTrace() {
   const city = $('trace-city').value.trim().slice(0, 12);
   $('route-submit').disabled = true;
   state.trace = null;
-  if (!parsed.format) { $('trace-status').textContent = parsed.error; $('trace-out').innerHTML = ''; return; }
+  if (!parsed.format) { $('trace-status').textContent = parsed.error; $('trace-out').innerHTML = ''; updateRouteSubmit(); return; }
   const toolByFormat = { backtrace: 'backtrace', 'nexttrace-json': 'nexttrace', 'nexttrace-ndjson': 'nexttrace', 'mtr-json': 'mtr', globalping: 'mtr' };
   if (toolByFormat[parsed.format]) $('trace-tool').value = toolByFormat[parsed.format];
   let results; let hopsHtml = ''; let cityNote = '';
@@ -366,7 +370,7 @@ function analyzeTrace() {
 
 /** 提交 for the identified trace: return routes only, with the backend route, and no running 429 hold. */
 function updateRouteSubmit() {
-  if (!state.trace) return false;
+  if (!state.trace) { $('route-submit').disabled = true; $('route-submit-status').textContent = '先识别线路。'; return false; }
   const submittable = state.trace.results.filter(item => item.carrier && item.code && !item.displayOnly);
   // Globalping traces start at its probes, not at the visitor's VPS, so they are shown but never submitted.
   const note = state.trace.format === 'globalping' ? 'Globalping 从探针发起，不是在你的 VPS 上测的，只展示、不收录。'

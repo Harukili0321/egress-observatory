@@ -129,11 +129,19 @@ export function merchantDialog(m, { currency, fx, visitor }) {
     <p class="small">搜索：${link(`https://www.nodeseek.com/search?q=${search}`, 'NodeSeek')} · ${link(`https://lowendtalk.com/search?Search=${encodeURIComponent(m.name)}`, 'LowEndTalk')} · ${link(`https://www.v2ex.com/go/vps`, 'V2EX VPS 节点')}</p>`;
 }
 
-/** Visitor data block inside the merchant dialog. */
-export function visitorBlock({ results, reviews, reviewsError, error }) {
+/**
+ * Visitor data block inside the merchant dialog. results holds the newest `sample` records of both kinds, so the totals
+ * come from counts (the numbers on the merchant card) and the text says when the details cover only the sample.
+ */
+export function visitorBlock({ results, counts, sample, reviews, reviewsError, error }) {
   if (error) return `<p class="muted small">${esc(error)}</p>`;
   const yabs = (results || []).filter(item => item.kind === 'yabs');
   const routes = (results || []).filter(item => item.kind === 'route');
+  const full = (results || []).length >= sample;
+  const amount = (seen, total) => {
+    if (total > seen) return `共 ${total} 份，最近 ${sample} 条记录里${seen ? `有 ${seen} 份` : '没有'}`;
+    return full && !Number.isFinite(total) ? `最近 ${sample} 条记录里${seen ? `有 ${seen} 份` : '没有'}` : seen ? `${seen} 份` : '暂无';
+  };
   const tally = new Map();
   for (const report of routes) for (const item of report.results || []) {
     const key = `${item.carrier}|${item.code}`;
@@ -142,8 +150,8 @@ export function visitorBlock({ results, reviews, reviewsError, error }) {
   const routeSummary = [...tally].sort((a, b) => b[1] - a[1]).map(([key, n]) => `${routePill(key.split('|')[1])} <span class="sub-inline">×${n}</span>`).join(' ');
   const parts = [];
   const latestRoutes = routes.slice(0, 3).map(item => `<a href="#r=${esc(item.id)}">${esc([item.location || item.plan, dateOnly(item.created)].filter(Boolean).join(' · ') || item.id)}</a>`).join('；');
-  parts.push(`<p class="small"><strong>访客线路报告</strong>：${routes.length ? `${routes.length} 份 · ${routeSummary}<br><span class="sub-inline">最近：</span>${latestRoutes}` : '暂无'}</p>`);
-  parts.push(`<p class="small"><strong>访客跑分</strong>：${yabs.length ? yabs.slice(0, 5).map(item => `<a href="#r=${esc(item.id)}">${esc(item.location || item.plan || item.id)}</a> <span class="sub-inline">${esc(item.geekbench ? `GB${item.geekbench.version} ${item.geekbench.single}/${item.geekbench.multi}` : '无 Geekbench')}</span>`).join('；') : '暂无'}</p>`);
+  parts.push(`<p class="small"><strong>访客线路报告</strong>：${amount(routes.length, counts?.route)}${routes.length ? ` · ${routeSummary}<br><span class="sub-inline">最近：</span>${latestRoutes}` : ''}</p>`);
+  parts.push(`<p class="small"><strong>访客跑分</strong>：${yabs.length ? yabs.slice(0, 5).map(item => `<a href="#r=${esc(item.id)}">${esc(item.location || item.plan || item.id)}</a> <span class="sub-inline">${esc(item.geekbench ? `GB${item.geekbench.version} ${item.geekbench.single}/${item.geekbench.multi}` : '无 Geekbench')}</span>`).join('；') : amount(0, counts?.yabs)}</p>`);
   if (reviewsError) parts.push(`<p class="small"><strong>访客评价</strong>：${esc(reviewsError)}</p>`);
   else if (reviews?.count) parts.push(`<p class="small"><strong>访客评价</strong>：${reviews.count} 条，平均 ${esc(Number(reviews.rating).toFixed(1))} 分 · <a href="#reviews" data-review-merchant>查看</a></p>`);
   else parts.push('<p class="small"><strong>访客评价</strong>：暂无 · <a href="#reviews" data-review-merchant>写第一条</a></p>');
