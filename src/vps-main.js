@@ -5,7 +5,7 @@
 import { mock } from './vps-mock.js';
 import { captchaConfig } from './captcha.js';
 import { CATALOG_DATE, FALLBACK_FX, MERCHANTS } from './vps-catalog.js';
-import { parseTraceInput, classifyTrace, traceRows, fromGlobalping, routeTier, CITIES, citySlug } from './vps-route.js';
+import { parseTraceInput, classifyTrace, traceRows, fromGlobalping, routeTier, mergeResults, preferIPv4, CITIES, citySlug } from './vps-route.js';
 import { normalizeYabs, extractYabsJson, compareToRecent, yabsCommand, validLabel } from './vps-bench.js';
 import * as api from './vps-api.js';
 import * as view from './vps-views.js';
@@ -283,9 +283,23 @@ function analyzeTrace() {
   if (!parsed.format) { $('trace-status').textContent = parsed.error; $('trace-out').innerHTML = ''; return; }
   const toolByFormat = { backtrace: 'backtrace', 'nexttrace-json': 'nexttrace', 'nexttrace-ndjson': 'nexttrace', 'mtr-json': 'mtr', globalping: 'mtr' };
   if (toolByFormat[parsed.format]) $('trace-tool').value = toolByFormat[parsed.format];
-  let results; let hopsHtml = '';
+  let results; let hopsHtml = ''; let cityNote = '';
   if (parsed.format === 'backtrace') {
-    results = parsed.results.map(item => (carrier && item.carrier !== carrier ? null : item)).filter(Boolean);
+    let rows = mergeResults(parsed.results.filter(item => !carrier || item.carrier === carrier));
+    // Each backtrace line names its own city. The target-city field fills in a city the table does not know, when the
+    // output has exactly one; any other unknown city is submitted as 未标注 rather than blocking the report.
+    const unknownCities = [...new Set(rows.map(item => item.city).filter(name => !citySlug(name)))];
+    const override = citySlug(city);
+    if (override && unknownCities.length === 1) {
+      const note = `城市按“目标城市”填写，backtrace 原文为「${unknownCities[0]}」`;
+      rows = rows.map(item => (item.city === unknownCities[0] ? { ...item, city: override, notes: [...item.notes, note] } : item));
+    } else if (unknownCities.length) {
+      cityNote = unknownCities.length === 1
+        ? `城市「${unknownCities[0]}」不在城市表里，可以在“目标城市”填它的拼音后重新识别；不填则提交为“未标注”。`
+        : `城市「${unknownCities.join('、')}」不在城市表里，提交时记为“未标注”。`;
+    }
+    const bothFamilies = rows.some(item => item.family === 6) && rows.some(item => item.family !== 6);
+    results = preferIPv4(rows).map(item => ({ ...item, familyLabel: bothFamilies ? (item.family === 6 ? 'IPv6' : 'IPv4') : '' }));
   } else {
     results = parsed.traces.map((trace, index) => {
       const outcome = classifyTrace(trace, { direction, carrier: carrier || trace.carrier || null });
@@ -298,18 +312,21 @@ function analyzeTrace() {
   const formatName = { backtrace: 'backtrace 输出', 'nexttrace-json': 'NextTrace JSON', 'nexttrace-ndjson': 'NextTrace 流式 JSON', 'mtr-json': 'MTR JSON', globalping: 'Globalping JSON', text: '文本追踪' }[parsed.format];
   $('trace-status').textContent = `识别为 ${formatName}，得到 ${results.length} 条结果。跳点地址只在本机处理，不会上传。`;
   $('trace-out').innerHTML = `<div class="table-wrap"><table class="vps-table"><thead><tr><th>城市</th><th>运营商</th><th>线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">应答跳数</th></tr></thead><tbody>${view.routeResultRows(results)}</tbody></table></div>${hopsHtml}`;
-  const submittable = results.filter(item => item.carrier && item.code);
+  const submittable = results.filter(item => item.carrier && item.code && !item.displayOnly);
   const note = direction !== 'return' ? '只收录回程结果；去程请用下方 Globalping 测量。' : backendNote('vps-results', '线路报告保存');
   $('route-submit').disabled = Boolean(note) || !submittable.length;
   if (!note && submittable.length) $('route-submit-box').open = true;
-  $('route-submit-status').textContent = note || (submittable.length ? '可以提交到本站，只上传运营商、城市、线路代码、可信度与 AS 路径。' : '没有可提交的结果。');
+  $('route-submit-status').textContent = note || (submittable.length
+    ? ['可以提交到本站，只上传运营商、城市、线路代码、可信度与 AS 路径。', submittable.length > 12 ? '一次最多提交前 12 条。' : '', cityNote].join('')
+    : '没有可提交的结果。');
 }
 
 async function submitTrace() {
-  const results = (state.trace?.results || []).filter(item => item.carrier && item.code).slice(0, 12);
+  const results = (state.trace?.results || []).filter(item => item.carrier && item.code && !item.displayOnly).slice(0, 12);
   if (!results.length) return;
   const location = $('route-location').value.trim(); const plan = $('route-plan').value.trim();
-  const odd = [...new Set(results.map(item => item.city).filter(city => city && !citySlug(city)))];
+  // A city typed into the target-city field can be corrected there; backtrace's own unknown cities go as 未标注.
+  const odd = state.trace.format === 'backtrace' ? [] : [...new Set(results.map(item => item.city).filter(city => city && !citySlug(city)))];
   if (odd.length) { $('route-submit-status').textContent = `城市「${odd.join('、')}」不在城市表里，请在“目标城市”里改填拼音（如 jiaxing）后重新识别。`; return; }
   if ((location && !validLabel(location, 40)) || (plan && !validLabel(plan, 60))) { $('route-submit-status').textContent = '机房或套餐含有不允许的字符。'; return; }
   const tool = $('trace-tool').value;
@@ -538,7 +555,9 @@ function showTab(tab) {
 }
 
 function route() {
-  const hash = decodeURIComponent(location.hash.slice(1));
+  let hash = location.hash.slice(1);
+  // A truncated or hand-edited link can hold a broken %-escape; read it as it stands instead of stopping the page.
+  try { hash = decodeURIComponent(hash); } catch { /* keep the raw hash */ }
   if (hash.startsWith('m=')) {
     if (!state.tab) showTab('plans');
     openMerchant(hash.slice(2));
@@ -626,13 +645,13 @@ function init() {
   $('catalog-date').textContent = CATALOG_DATE;
   wire();
   renderPlans(); renderStats(); renderCommand(); updateCount();
-  route();
   loadBackendState();
   api.getRates().then(fx => {
     state.fxLive = Boolean(fx);
     if (fx) state.fx = fx;
     renderPlans();
   });
+  route();
 }
 
 init();

@@ -206,7 +206,7 @@ export function benchDetail(data, { meta = {}, comparisons = {}, merchantName = 
 
 export function routeResultRows(results) {
   return results.map(item => `<tr>
-    <td>${esc(cityName(item.city) || '—')}</td>
+    <td>${esc(cityName(item.city) || '—')}${item.familyLabel ? ` <span class="sub-inline">${esc(item.familyLabel)}</span>` : ''}</td>
     <td>${esc(CARRIERS[item.carrier] || '未识别')}</td>
     <td>${item.code ? routePill(item.code) : unknown('无法判断')}</td>
     <td>${esc(CONFIDENCE_LABELS[item.confidence] || '—')}</td>

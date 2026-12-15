@@ -33,6 +33,8 @@ function retryAfterSeconds(response, body) {
  */
 export async function request(url, { method = 'GET', body, signal, timeout = 15000, headers = {}, retries = method === 'GET' ? 1 : 0 } = {}) {
   for (let attempt = 0; ; attempt += 1) {
+    // A signal aborted while the caller waited (a poll interval, a retry pause) fires no abort event, so check it here.
+    if (signal?.aborted) return { ok: false, status: 0, data: null, retryAfter: null, code: 'aborted', error: '已取消' };
     const controller = new AbortController();
     const abort = () => controller.abort();
     signal?.addEventListener('abort', abort, { once: true });

@@ -192,14 +192,19 @@ function backtraceCode(carrier, rest) {
   return [`${carrier.toLowerCase()}_unknown`, 'inconclusive'];
 }
 
+const V6_CN2_NOTE = 'IPv6 只能依靠工具标注的 AS 号，省网也会被标成 AS4134，CN2 GIA 与 GT 难以区分';
+
 function fromBacktrace(lines) {
   const results = [];
   for (const line of lines) {
     const match = line.match(BACKTRACE_LINE);
     if (!match) continue;
     const carrier = CARRIER_BY_NAME[match[2]];
-    const [code, confidence] = backtraceCode(carrier, match[4].replace(/(?:\d{1,3}\.){3}\d{1,3}|[0-9a-f]*:[0-9a-f:]+/gi, ' '));
-    results.push({ city: match[1], carrier, family: /v6/i.test(match[3] || '') ? 6 : 4, code, confidence, asPath: [], hopCount: null, source: 'backtrace' });
+    const family = /v6/i.test(match[3] || '') ? 6 : 4;
+    let [code, confidence] = backtraceCode(carrier, match[4].replace(/(?:\d{1,3}\.){3}\d{1,3}|[0-9a-f]*:[0-9a-f:]+/gi, ' '));
+    const notes = [];
+    if (family === 6 && confidence === 'confirmed' && /^ct_cn2_(gia|gt)$/.test(code)) { confidence = 'inconclusive'; notes.push(V6_CN2_NOTE); }
+    results.push({ city: match[1], carrier, family, code, confidence, asPath: [], hopCount: null, source: 'backtrace', notes });
   }
   return results.length ? results : null;
 }
@@ -280,11 +285,13 @@ function annotate(hops) {
   return { rows, v6 };
 }
 
-function classifyCarrier(carrier, flat) {
-  const seq = flat.filter(row => row.backbone && FAMILY[row.backbone] === carrier).map(row => row.backbone);
+function classifyCarrier(carrier, rows) {
+  // Hops are counted by TTL: NextTrace JSON and mtr keep every probe's answer, and three answers from one hop are one hop.
+  // A TTL answered from two backbones adds both, and classifyTrace then reports the trace as dynamic.
+  const seq = rows.flatMap(row => [...new Set(row.filter(host => host.backbone && FAMILY[host.backbone] === carrier).map(host => host.backbone))]);
   const count = asn => seq.filter(value => value === asn).length;
   const first = asn => seq.indexOf(asn);
-  const provincialSeen = flat.some(row => row.provincial === carrier);
+  const provincialSeen = rows.some(row => row.some(host => host.provincial === carrier));
   if (carrier === 'CT') {
     const n4809 = count(4809);
     const i4809 = first(4809);
@@ -339,12 +346,12 @@ export function classifyTrace(trace, { direction = 'return', carrier = null } = 
   if (!guess) {
     return { carrier: null, code: null, confidence: 'inconclusive', asPath: asPath.slice(0, 12), hopCount: answered, v6, notes: ['没有看到三网骨干或省网的跳点，无法判断运营商；请手动选择运营商后再试'] };
   }
-  let [code, confidence] = classifyCarrier(guess, flat);
+  let [code, confidence] = classifyCarrier(guess, rows);
   const dynamic = rows.some(row => new Set(row.filter(host => FAMILY[host.backbone] === guess).map(host => host.backbone)).size > 1);
   if (dynamic) { code = `${guess.toLowerCase()}_dynamic_mixed`; confidence = 'mixed'; notes.push('同一跳出现了不同骨干网的地址，线路可能在动态切换'); }
   if (v6 && confidence === 'confirmed' && /^ct_cn2_(gia|gt)$/.test(code)) {
     confidence = 'inconclusive';
-    notes.push('IPv6 只能依靠工具标注的 AS 号，省网也会被标成 AS4134，CN2 GIA 与 GT 难以区分');
+    notes.push(V6_CN2_NOTE);
   }
   if (answered < 4) notes.push('应答的跳点很少，结果可能不完整');
   return { carrier: guess, code, confidence, asPath: asPath.slice(0, 12), hopCount: answered, v6, notes };
@@ -356,19 +363,38 @@ export function traceRows(trace, { direction = 'return' } = {}) {
   return annotate(ordered).rows.map(row => row.map(host => ({ ...host, family: FAMILY[host.backbone] || host.provincial || null })));
 }
 
-/** Merge several results for the same carrier and city: disagreeing codes become *_dynamic_mixed. */
+const MERGED_NOTE = '同一城市和运营商的几次结果不一致，线路可能在动态切换';
+
+/**
+ * Merge results for the same carrier, city and IP family, as when two runs are pasted together: disagreeing codes
+ * become *_dynamic_mixed, and a known code wins over *_unknown or *_destination_only.
+ */
 export function mergeResults(results) {
   const groups = new Map();
   for (const result of results) {
     if (!result.carrier || !result.code) continue;
-    const key = `${result.carrier}|${result.city || ''}`;
+    const key = `${result.carrier}|${result.city || ''}|${result.family || 4}`;
     const existing = groups.get(key);
-    if (!existing) { groups.set(key, { ...result }); continue; }
-    if (existing.code !== result.code) {
-      const known = [existing.code, result.code].filter(code => !/_unknown$|_destination_only$/.test(code));
-      if (new Set(known).size > 1) Object.assign(existing, { code: `${result.carrier.toLowerCase()}_dynamic_mixed`, confidence: 'mixed' });
-      else if (known.length) Object.assign(existing, { code: known[0], confidence: known[0] === result.code ? result.confidence : existing.confidence });
+    if (!existing) { groups.set(key, { ...result, notes: [...(result.notes || [])] }); continue; }
+    if (existing.code === result.code) continue;
+    const known = [existing.code, result.code].filter(code => !/_unknown$|_destination_only$/.test(code));
+    if (new Set(known).size > 1) {
+      Object.assign(existing, { code: `${result.carrier.toLowerCase()}_dynamic_mixed`, confidence: 'mixed' });
+      if (!existing.notes.includes(MERGED_NOTE)) existing.notes.push(MERGED_NOTE);
+    } else if (known[0] === result.code) {
+      Object.assign(existing, { code: result.code, confidence: result.confidence, notes: [...(result.notes || [])] });
     }
   }
   return [...groups.values()];
+}
+
+/**
+ * Route reports carry no IP family, so when a city and carrier have both an IPv4 and an IPv6 row, the IPv6 row is
+ * shown but not submitted; an IPv6 row without an IPv4 one is submitted.
+ */
+export function preferIPv4(results) {
+  const v4 = new Set(results.filter(item => item.family !== 6).map(item => `${item.carrier}|${item.city}`));
+  return results.map(item => (item.family === 6 && v4.has(`${item.carrier}|${item.city}`)
+    ? { ...item, displayOnly: true, notes: [...(item.notes || []), '同一城市和运营商已有 IPv4 结果，这一行只展示，不提交'] }
+    : item));
 }
