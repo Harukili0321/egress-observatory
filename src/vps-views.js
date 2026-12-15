@@ -167,7 +167,9 @@ export function benchRows(items, merchantName) {
 }
 
 const yesNo = value => (value === true ? '是' : value === false ? '否' : '未知');
-const cmp = (label, result, higherIsBetter = true) => {
+const cmp = (label, result, unavailable = '', higherIsBetter = true) => {
+  // No recent results to compare with (still reading, read failed, backend missing): say so, not "0 samples".
+  if (unavailable) return `<span class="sub-inline">${esc(label)}：${esc(unavailable)}</span>`;
   if (!result || result.ratio === null) return `<span class="sub-inline">${esc(label)}：样本 ${result?.n ?? 0} 份，少于 5 份不比较</span>`;
   const pct = Math.round((result.ratio - 1) * 100);
   const good = higherIsBetter ? pct >= 0 : pct <= 0;
@@ -194,10 +196,10 @@ export function benchDetail(data, { meta = {}, comparisons = {}, merchantName = 
     </dl>
     <h3>Geekbench</h3>
     ${gb.length ? `<ul class="bullets">${gb.map(item => `<li>GB${esc(item.version ?? '?')}：单核 <strong>${esc(item.single ?? '—')}</strong> · 多核 <strong>${esc(item.multi ?? '—')}</strong>${item.url ? ` · ${link(item.url, '详情')}` : ''}</li>`).join('')}</ul>
-      <p>${cmp('单核', comparisons.single)}</p><p>${cmp('多核', comparisons.multi)}</p>` : '<p class="muted small">未运行 Geekbench。</p>'}
+      <p>${cmp('单核', comparisons.single, comparisons.unavailable)}</p><p>${cmp('多核', comparisons.multi, comparisons.unavailable)}</p>` : '<p class="muted small">未运行 Geekbench。</p>'}
     <h3>磁盘（fio，读写混合）</h3>
     ${fio.length ? `<div class="table-wrap"><table class="vps-table compact"><thead><tr><th>块大小</th><th class="num">读</th><th class="num">写</th><th class="num">合计</th></tr></thead><tbody>${fio.map(item => `<tr><td>${esc(item.bs || '—')}</td>${['read', 'write', 'total'].map(key => `<td class="num">${formatKBps(item[key].kbps)}<div class="sub">${formatIops(item[key].iops)} IOPS</div></td>`).join('')}</tr>`).join('')}</tbody></table></div>
-      <p>${cmp('4K 合计 IOPS', comparisons.iops4k)}</p>` : '<p class="muted small">未运行磁盘测试。</p>'}
+      <p>${cmp('4K 合计 IOPS', comparisons.iops4k, comparisons.unavailable)}</p>` : '<p class="muted small">未运行磁盘测试。</p>'}
     <h3>网络（iperf3）</h3>
     ${iperf.length ? `<div class="table-wrap"><table class="vps-table compact"><thead><tr><th>节点</th><th>协议</th><th class="num">发送</th><th class="num">接收</th><th class="num">延迟</th></tr></thead><tbody>${iperf.map(item => `<tr><td>${esc(item.provider || '—')}<div class="sub">${esc(item.loc || '')}</div></td><td>${esc(item.mode || '—')}</td><td class="num">${item.sendMbps === null ? '<span class="faint">忙或失败</span>' : formatMbps(item.sendMbps)}</td><td class="num">${item.recvMbps === null ? '<span class="faint">忙或失败</span>' : formatMbps(item.recvMbps)}</td><td class="num">${Number.isFinite(item.latencyMs) ? `${item.latencyMs} ms` : '—'}</td></tr>`).join('')}</tbody></table></div>
       <p class="muted small">YABS 的 iperf 节点都在境外，不能代表到国内的速度；国内方向请看“线路”页。</p>` : '<p class="muted small">未运行 iperf。</p>'}`;

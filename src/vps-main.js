@@ -38,7 +38,10 @@ const state = {
   // null until read; a failed read sets the flag, so the page says 读取失败 instead of showing 0.
   counts: null, countsFailed: false, reviewSummary: null, reviewsFailed: false, latestReviews: [],
   bench: { items: [], next: null, seq: 0, loaded: false },
-  recentYabs: null,
+  // Recent YABS results for the comparisons; a failed read keeps its reason, so it is not shown as 0 samples.
+  recentYabs: null, recentYabsError: null,
+  // A 429 on a submission holds that kind until the wait is over: { until, timer } or null.
+  holds: { yabs: null, route: null, review: null },
   yabs: null,
   trace: null,
   gp: { controller: null, seq: 0, unblock: null },
@@ -56,6 +59,22 @@ function backendNote(name, what) {
   return '';
 }
 const rateNote = result => (result.status === 429 ? `请求太频繁，已暂停${result.retryAfter ? `，约 ${Math.ceil(result.retryAfter / 60)} 分钟后可再试` : ''}。不会自动重试。` : null);
+
+/**
+ * Hold one kind of submission after a 429 for the server's Retry-After (a minute when it sends none). Previews,
+ * re-runs and tab switches read the hold, so they cannot re-enable the button early or drop the wait note; when it
+ * ends, refresh() recomputes the button. Nothing is resubmitted.
+ */
+function holdSubmit(kind, result, refresh) {
+  const seconds = Math.min(result.retryAfter || 60, 3600);
+  clearTimeout(state.holds[kind]?.timer);
+  state.holds[kind] = { until: Date.now() + seconds * 1000, timer: setTimeout(() => { state.holds[kind] = null; refresh(); }, seconds * 1000) };
+}
+function holdNote(kind) {
+  const hold = state.holds[kind];
+  if (!hold || hold.until <= Date.now()) return '';
+  return `请求太频繁，已暂停，约 ${Math.ceil((hold.until - Date.now()) / 60000)} 分钟后可再试。不会自动重试。`;
+}
 
 // ---------- Catalog ----------
 
@@ -186,11 +205,19 @@ function previewYabs() {
   const { data, error } = normalizeYabs(json);
   if (error) { $('yabs-status').textContent = error; $('yabs-out').innerHTML = ''; return; }
   state.yabs = { raw: json, data };
+  // Start the read first: it clears an earlier failure, so the preview says 读取中 rather than the old error.
+  const recent = ensureRecentYabs();
   $('yabs-out').innerHTML = view.benchDetail(data, { comparisons: comparisonsFor(data, null), merchantName });
-  const note = backendNote('vps-results', '跑分保存');
+  updateYabsSubmit();
+  recent.then(() => { if (state.yabs?.data === data) $('yabs-out').innerHTML = view.benchDetail(data, { comparisons: comparisonsFor(data, null), merchantName }); });
+}
+
+/** 提交 for the previewed YABS: needs the backend route and no running 429 hold. */
+function updateYabsSubmit() {
+  if (!state.yabs) return;
+  const note = backendNote('vps-results', '跑分保存') || holdNote('yabs');
   $('yabs-submit').disabled = Boolean(note);
   $('yabs-status').textContent = note || '预览只在本机生成。提交后保存白名单字段（不含 IP），并按上方的商家、机房和套餐标注。';
-  ensureRecentYabs().then(() => { if (state.yabs?.data === data) $('yabs-out').innerHTML = view.benchDetail(data, { comparisons: comparisonsFor(data, null), merchantName }); });
 }
 
 async function submitYabs() {
@@ -204,8 +231,9 @@ async function submitYabs() {
   $('yabs-status').textContent = '提交中…';
   const result = await api.submitBench(body, labels);
   if (!result.ok) {
-    $('yabs-status').textContent = rateNote(result) || `没有保存：${result.error}`;
-    $('yabs-submit').disabled = result.status === 429;
+    if (result.status === 429) { holdSubmit('yabs', result, updateYabsSubmit); updateYabsSubmit(); return; }
+    $('yabs-status').textContent = `没有保存：${result.error}`;
+    $('yabs-submit').disabled = false;
     return;
   }
   const id = result.data?.id;
@@ -216,12 +244,17 @@ async function submitYabs() {
 
 async function ensureRecentYabs() {
   if (state.recentYabs || !hasRoute('vps-results')) return;
+  state.recentYabsError = null;
   const result = await api.listResults({ kind: 'yabs', limit: 50 });
-  if (result.ok) state.recentYabs = result.data?.results || [];
+  if (result.ok) state.recentYabs = result.data?.results || []; else state.recentYabsError = result.error;
 }
 
 function comparisonsFor(data, selfId) {
-  const samples = (state.recentYabs || []).filter(item => item.id !== selfId);
+  // Without the recent results there is nothing to compare with: give the reason instead of "0 samples".
+  if (!state.recentYabs) {
+    return { unavailable: backendNote('vps-results', '近期跑分对比') || (state.recentYabsError ? `本站近期跑分读取失败（${state.recentYabsError}），无法比较。` : '正在读取本站近期跑分…') };
+  }
+  const samples = state.recentYabs.filter(item => item.id !== selfId);
   const gb = [...(data.geekbench || [])].filter(item => item.version).sort((a, b) => b.version - a.version)[0];
   const sameGb = samples.filter(item => item.geekbench?.version === gb?.version);
   const f4 = (data.fio || []).find(item => String(item.bs).toLowerCase() === '4k');
@@ -316,17 +349,23 @@ function analyzeTrace() {
       return { ...outcome, city: city || trace.probe?.city?.slice(0, 12) || '' };
     });
   }
-  state.trace = { results, direction, format: parsed.format };
+  state.trace = { results, direction, format: parsed.format, cityNote };
   const formatName = { backtrace: 'backtrace 输出', 'nexttrace-json': 'NextTrace JSON', 'nexttrace-ndjson': 'NextTrace 流式 JSON', 'mtr-json': 'MTR JSON', globalping: 'Globalping JSON', text: '文本追踪' }[parsed.format];
   $('trace-status').textContent = `识别为 ${formatName}，得到 ${results.length} 条结果。跳点地址只在本机处理，不会上传。`;
   $('trace-out').innerHTML = `<div class="table-wrap"><table class="vps-table"><thead><tr><th>城市</th><th>运营商</th><th>线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">应答跳数</th></tr></thead><tbody>${view.routeResultRows(results)}</tbody></table></div>${hopsHtml}`;
-  const submittable = results.filter(item => item.carrier && item.code && !item.displayOnly);
-  const note = direction !== 'return' ? '只收录回程结果；去程请用下方 Globalping 测量。' : backendNote('vps-results', '线路报告保存');
+  if (updateRouteSubmit()) $('route-submit-box').open = true;
+}
+
+/** 提交 for the identified trace: return routes only, with the backend route, and no running 429 hold. */
+function updateRouteSubmit() {
+  if (!state.trace) return false;
+  const submittable = state.trace.results.filter(item => item.carrier && item.code && !item.displayOnly);
+  const note = state.trace.direction !== 'return' ? '只收录回程结果；去程请用下方 Globalping 测量。' : backendNote('vps-results', '线路报告保存') || holdNote('route');
   $('route-submit').disabled = Boolean(note) || !submittable.length;
-  if (!note && submittable.length) $('route-submit-box').open = true;
   $('route-submit-status').textContent = note || (submittable.length
-    ? ['可以提交到本站，只上传运营商、城市、线路代码、可信度与 AS 路径。', submittable.length > 12 ? '一次最多提交前 12 条。' : '', cityNote].join('')
+    ? ['可以提交到本站，只上传运营商、城市、线路代码、可信度与 AS 路径。', submittable.length > 12 ? '一次最多提交前 12 条。' : '', state.trace.cityNote].join('')
     : '没有可提交的结果。');
+  return !note && submittable.length > 0;
 }
 
 async function submitTrace() {
@@ -345,7 +384,10 @@ async function submitTrace() {
   $('route-submit').disabled = true;
   $('route-submit-status').textContent = '提交中…';
   const result = await api.submitRoute(payload);
-  if (!result.ok) { $('route-submit-status').textContent = rateNote(result) || `没有保存：${result.error}`; $('route-submit').disabled = result.status === 429; return; }
+  if (!result.ok) {
+    if (result.status === 429) { holdSubmit('route', result, updateRouteSubmit); updateRouteSubmit(); return; }
+    $('route-submit-status').textContent = `没有保存：${result.error}`; $('route-submit').disabled = false; return;
+  }
   const id = result.data?.id;
   $('route-submit-status').innerHTML = RESULT_ID.test(id || '') ? `${result.data.duplicate ? '之前已提交过：' : '已保存：'}<a href="#r=${esc(id)}">查看线路报告</a>` : '已提交。';
 }
@@ -459,12 +501,17 @@ function loadTurnstile() {
   return turnstileScript;
 }
 
+/** 提交 for the review form: needs the backend route and Turnstile, and waits out a 429 hold. False without the first two. */
+function updateReviewSubmit() {
+  const note = backendNote('vps-reviews', '评价提交') || (!captchaConfig.turnstile ? '没有配置人机验证，暂不能提交评价。' : '');
+  const hold = holdNote('review');
+  $('rvf-submit').disabled = Boolean(note || hold);
+  $('rvf-status').textContent = note || hold;
+  return !note;
+}
+
 async function prepareReviewForm() {
-  const note = backendNote('vps-reviews', '评价提交');
-  const disabled = Boolean(note) || !captchaConfig.turnstile;
-  $('rvf-submit').disabled = disabled;
-  $('rvf-status').textContent = note || (!captchaConfig.turnstile ? '没有配置人机验证，暂不能提交评价。' : '');
-  if (disabled || state.turnstile.widget !== null) return;
+  if (!updateReviewSubmit() || state.turnstile.widget !== null) return;
   if (mock) { state.turnstile.widget = 'mock'; state.turnstile.token = 'mock-turnstile-token'; $('rvf-turnstile').textContent = '模拟模式：跳过人机验证。'; return; }
   try {
     const turnstile = await loadTurnstile();
@@ -514,8 +561,9 @@ async function submitReview(event) {
   state.turnstile.token = null;
   if (state.turnstile.widget !== null && state.turnstile.widget !== 'mock') { try { window.turnstile.reset(state.turnstile.widget); } catch { /* widget gone */ } }
   else if (mock) state.turnstile.token = 'mock-turnstile-token';
+  if (!result.ok && result.status === 429) { holdSubmit('review', result, updateReviewSubmit); updateReviewSubmit(); return; }
   $('rvf-submit').disabled = false;
-  if (!result.ok) { $('rvf-status').textContent = rateNote(result) || `没有提交成功：${result.error}`; if (result.status === 429) $('rvf-submit').disabled = true; return; }
+  if (!result.ok) { $('rvf-status').textContent = `没有提交成功：${result.error}`; return; }
   $('rv-form').reset();
   updateCount();
   $('rvf-status').textContent = result.data?.state === 'published' ? '已发布，谢谢。' : '已收到，审核后公开，谢谢。';

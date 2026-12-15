@@ -24,8 +24,8 @@ const yabsSummaries = [
   { id: 'mxbench2a8', merchant: 'bandwagonhost', location: 'Fremont', plan: '40G KVM PROMO', created: hoursAgo(130), cpu: { model: 'Intel Xeon Gold 6148', cores: 3 }, ramMiB: 1965, diskGB: 39.3, vm: 'KVM', geekbench: { version: 6, single: 890, multi: 2210 }, fio4k: { iops: 33400, kbps: 133600 }, fio1m: { kbps: 1210000 }, iperf: { send: 920, recv: 880 }, network: { asn: 'AS64500 Example Hosting', isp: 'Example Hosting', country: 'United States' } },
 ];
 const routeSummaries = [
-  { id: 'mxroute2b3', kind: 'route', merchant: 'bandwagonhost', location: 'Los Angeles', plan: 'CN2 GIA-E 80G', created: hoursAgo(5), tool: 'backtrace', results: [{ carrier: 'CT', city: 'shanghai', code: 'ct_cn2_gia', confidence: 'confirmed' }, { carrier: 'CU', city: 'shanghai', code: 'cu_9929', confidence: 'confirmed' }, { carrier: 'CM', city: 'shanghai', code: 'cm_cmin2', confidence: 'confirmed' }] },
-  { id: 'mxroute2b4', kind: 'route', merchant: 'dmit', location: 'Los Angeles', plan: null, created: hoursAgo(30), tool: 'nexttrace', results: [{ carrier: 'CT', city: 'guangzhou', code: 'ct_cn2_gt', confidence: 'mixed' }] },
+  { id: 'mxrtrep2b3', kind: 'route', merchant: 'bandwagonhost', location: 'Los Angeles', plan: 'CN2 GIA-E 80G', created: hoursAgo(5), tool: 'backtrace', results: [{ carrier: 'CT', city: 'shanghai', code: 'ct_cn2_gia', confidence: 'confirmed' }, { carrier: 'CU', city: 'shanghai', code: 'cu_9929', confidence: 'confirmed' }, { carrier: 'CM', city: 'shanghai', code: 'cm_cmin2', confidence: 'confirmed' }] },
+  { id: 'mxrtrep2b4', kind: 'route', merchant: 'dmit', location: 'Los Angeles', plan: null, created: hoursAgo(30), tool: 'nexttrace', results: [{ carrier: 'CT', city: 'guangzhou', code: 'ct_cn2_gt', confidence: 'mixed' }] },
 ];
 const yabsDetail = {
   version: 'v2026-10-31', time: '20261215-093012',
