@@ -170,7 +170,7 @@ VPS 测评页有自己的模拟入口 <http://127.0.0.1:4187/vps.html?mock=1>，
 | `id` | 小写字母、数字、连字符，发布后不改；历史采样按它保存 |
 | `merchant` | `src/vps-catalog.js` 里的商家 id |
 | `ip`、`ipSource` | 商家自己公开的测试 IPv4 和出处链接；访客的 VPS 地址、论坛里别人机器的 IP 不收 |
-| `cc`、`region`、`city` | 机房所在国家代码；美国用 `US-W`、`US-C`、`US-E` 分区，其他与 `cc` 相同 |
+| `cc`、`region`、`city` | 机房所在国家代码；美国用 `US-W`、`US-C`、`US-E` 分区，其他与 `cc` 相同。商家没写城市时，从美国各地的探针 Ping 测试 IP，按最近的城市填 |
 | `routes` | 只填商家对这个机房或产品线写明的三网线路（`ct`、`cu`、`cm`），附 `routesSource`；没写就是 `null` |
 | `offer` | 该机房在售套餐的配置范围和最低月付，附官网链接；核不到就是 `null` |
 
