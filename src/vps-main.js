@@ -207,9 +207,15 @@ function previewYabs() {
   state.yabs = { raw: json, data };
   // Start the read first: it clears an earlier failure, so the preview says 读取中 rather than the old error.
   const recent = ensureRecentYabs();
-  $('yabs-out').innerHTML = view.benchDetail(data, { comparisons: comparisonsFor(data, null), merchantName });
+  renderYabsPreview();
   updateYabsSubmit();
-  recent.then(() => { if (state.yabs?.data === data) $('yabs-out').innerHTML = view.benchDetail(data, { comparisons: comparisonsFor(data, null), merchantName }); });
+  recent.then(() => { if (state.yabs?.data === data) renderYabsPreview(); });
+}
+
+function renderYabsPreview() {
+  if (!state.yabs) return;
+  const { data } = state.yabs;
+  $('yabs-out').innerHTML = view.benchDetail(data, { comparisons: comparisonsFor(data, null), merchantName });
 }
 
 /** 提交 for the previewed YABS: needs the backend route and no running 429 hold. */
@@ -316,7 +322,9 @@ async function openResult(id) {
 
 function analyzeTrace() {
   const parsed = parseTraceInput($('trace-input').value);
-  const direction = $('trace-direction').value;
+  // A Globalping probe in China traces toward the VPS, whatever the direction field says.
+  const probeOutbound = parsed.format === 'globalping' && parsed.traces.some(trace => trace.probe?.country === 'CN');
+  const direction = probeOutbound ? 'outbound' : $('trace-direction').value;
   const carrier = $('trace-carrier').value || null;
   const city = $('trace-city').value.trim().slice(0, 12);
   $('route-submit').disabled = true;
@@ -351,7 +359,7 @@ function analyzeTrace() {
   }
   state.trace = { results, direction, format: parsed.format, cityNote };
   const formatName = { backtrace: 'backtrace 输出', 'nexttrace-json': 'NextTrace JSON', 'nexttrace-ndjson': 'NextTrace 流式 JSON', 'mtr-json': 'MTR JSON', globalping: 'Globalping JSON', text: '文本追踪' }[parsed.format];
-  $('trace-status').textContent = `识别为 ${formatName}，得到 ${results.length} 条结果。跳点地址只在本机处理，不会上传。`;
+  $('trace-status').textContent = `识别为 ${formatName}，得到 ${results.length} 条结果。${probeOutbound ? '探针在国内，已按去程判定。' : ''}跳点地址只在本机处理，不会上传。`;
   $('trace-out').innerHTML = `<div class="table-wrap"><table class="vps-table"><thead><tr><th>城市</th><th>运营商</th><th>线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">应答跳数</th></tr></thead><tbody>${view.routeResultRows(results)}</tbody></table></div>${hopsHtml}`;
   if (updateRouteSubmit()) $('route-submit-box').open = true;
 }
@@ -656,6 +664,14 @@ async function loadBackendState() {
     ? { ok: true, routes: Array.isArray(health.data?.routes) ? health.data.routes : [], apiVersion: health.data?.apiVersion ?? null }
     : { ok: false, error: rateNote(health) || health.error };
   renderStats(); renderCommand();
+  // A preview or trace made while /health was pending still says 正在连接后端: redo its submit state and comparison.
+  updateYabsSubmit();
+  if (updateRouteSubmit()) $('route-submit-box').open = true;
+  if (state.yabs) {
+    const recent = ensureRecentYabs();
+    renderYabsPreview();
+    recent.then(renderYabsPreview);
+  }
   const tasks = [];
   if (hasRoute('vps-results')) {
     tasks.push(api.listResults({ limit: 1 }).then(result => {

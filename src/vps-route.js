@@ -133,7 +133,7 @@ export function fromGlobalping(results) {
     }]));
     return {
       hops,
-      probe: { city: probe.city || null, state: probe.state || null, asn: probe.asn ?? null, network: probe.network || null },
+      probe: { country: probe.country || null, city: probe.city || null, state: probe.state || null, asn: probe.asn ?? null, network: probe.network || null },
       carrier: carrierOfAsn(probe.asn, probe.network),
       status: entry?.result?.status ?? null,
     };
