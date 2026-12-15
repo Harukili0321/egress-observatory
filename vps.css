@@ -1,0 +1,145 @@
+/* VPS 测评页：只用 styles.css 的设计变量，新增本页的布局与组件。 */
+
+.vps { display: grid; gap: 0; align-content: start; }
+.vps code { font-family: var(--mono); font-size: 12px; }
+.vps .mono { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.vps .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.vps .sub-inline { font-size: 12px; color: var(--muted); }
+.vps .faint { color: var(--faint); }
+.vps .unknown { color: var(--faint); font-size: 12px; }
+.vps .warn-text { color: var(--warn); }
+.vps .big { font-size: 22px; font-weight: 700; }
+.vps .stars { color: var(--warn); letter-spacing: 1px; }
+
+/* Hero */
+.vps-hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: var(--gap); align-items: end; padding-bottom: var(--gap); }
+.vps-hero .lede { margin-top: 8px; color: var(--text-2); font-size: var(--fs-body); line-height: 1.7; max-width: 62ch; }
+.vps-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.vps-stats > div { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-card); padding: 10px 12px; min-width: 0; }
+.vps-stats dt { font-size: 12px; color: var(--muted); }
+.vps-stats dd { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+
+/* Tabs */
+.vps-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px; overflow-x: auto; }
+.vps-tabs a { display: inline-flex; align-items: center; min-height: var(--hit); padding: 0 14px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: var(--fs-body); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.vps-tabs a:hover { color: var(--text); }
+.vps-tabs a[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
+.vps-panel { padding-top: 8px; min-width: 0; }
+
+/* Forms */
+.filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin: 8px 0; }
+.field { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--muted); }
+.field > span:first-child { white-space: nowrap; }
+.field.grow { flex: 1 1 240px; }
+.field.check > span:last-child { display: inline-flex; align-items: center; gap: 6px; min-height: var(--control-height); color: var(--text-2); }
+.vps select, .vps input:not([type="checkbox"]):not([type="radio"]), .vps textarea {
+  min-height: 36px; padding: 0 10px; color: var(--text); background: var(--raised); border: 0; border-radius: var(--radius-control);
+  box-shadow: inset 0 0 0 1px var(--border); font-size: var(--fs-body); min-width: 0;
+}
+.vps input[type="number"] { width: 110px; }
+.vps textarea { width: 100%; padding: 10px 12px; line-height: 1.5; font-family: var(--mono); font-size: 12px; resize: vertical; }
+.vps .review-form textarea { font-family: var(--font); font-size: var(--fs-body); }
+.vps select:focus, .vps input:focus, .vps textarea:focus { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.vps input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--negative); }
+.vps input::placeholder, .vps textarea::placeholder { color: var(--faint); font-family: var(--font); }
+.checks { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 8px; font-size: 13px; color: var(--text-2); }
+.checks.inline { margin: 0; min-height: 36px; align-items: center; }
+.checks label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0; }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; }
+.two-col { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); }
+.cmd { margin: 8px 0 4px; padding: 12px 14px; background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius-card); font-family: var(--mono); font-size: 12px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.submit-box { margin-top: 12px; border-top: 1px solid var(--rule); }
+.rating { display: flex; flex-wrap: wrap; gap: 6px; border: 0; padding: 0; margin: 8px 0; }
+.rating legend { font-size: 12px; color: var(--muted); padding: 0; margin-bottom: 4px; width: 100%; }
+.rating label { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 12px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--border); cursor: pointer; font-size: 13px; }
+.rating label:has(input:checked) { box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.review-form { display: grid; gap: 8px; }
+.review-form .field textarea { margin-top: 0; }
+.turnstile { min-height: 0; }
+
+/* Tables */
+.vps-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+.vps-table th, .vps-table td { border-bottom: 1px solid var(--rule); padding: 10px 10px; vertical-align: top; }
+.vps-table th { font-weight: 500; color: var(--muted); white-space: nowrap; font-size: 12px; }
+.vps-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vps-table .price strong { font-size: 14px; }
+.vps-table .empty { color: var(--muted); text-align: center; padding: 24px; }
+.vps-table.plans { min-width: 900px; }
+.vps-table.plans.plans-own { min-width: 0; }
+/* Narrow screens: each plan becomes a card (merchant and monthly price on top, then the plan, specs and routes). */
+@media (max-width: 640px) {
+  .vps-table.plans { min-width: 0; }
+  .vps-table.plans thead { display: none; }
+  .vps-table.plans tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 12px 2px; border-bottom: 1px solid var(--border); }
+  .vps-table.plans tbody td { display: block; padding: 0; border: 0; text-align: left; }
+  .vps-table.plans td.c-merchant { order: 1; flex: 1 1 auto; }
+  .vps-table.plans td.price { order: 2; margin-left: auto; text-align: right; }
+  .vps-table.plans td.c-plan { order: 3; flex: 1 1 100%; }
+  .vps-table.plans-own td.c-plan { order: 1; flex: 1 1 60%; }
+  .vps-table.plans td.spec { order: 4; }
+  .vps-table.plans td.spec::before { content: attr(data-label) " "; color: var(--muted); font-size: 12px; }
+  .vps-table.plans td.c-routes { order: 5; flex: 1 1 100%; }
+  .vps-table.plans td.c-routes:has(.faint:only-child) { display: none; }
+  .vps-table.plans td.empty { flex: 1 1 100%; }
+}
+.vps-table.compact td, .vps-table.compact th { padding: 7px 8px; }
+.vps-table .note-row td { border-bottom: 1px solid var(--rule); padding-top: 0; font-size: 12px; color: var(--muted); }
+.vps-table td .pill { margin: 1px 0; }
+.linkish { min-height: 0; min-width: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font-weight: 600; text-align: left; text-decoration: underline; text-decoration-color: var(--control); text-underline-offset: 3px; }
+.linkish:hover { background: none; color: var(--accent); }
+.linkish.small { font-size: 12px; font-weight: 500; }
+
+/* Merchants */
+.merchant-grid { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.merchant-card { display: grid; gap: 6px; width: 100%; min-height: 0; padding: 12px 14px; text-align: left; border: 0; border-radius: var(--radius-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); font-weight: 400; }
+.merchant-card:hover { background: var(--raised); }
+.mc-head { display: grid; gap: 2px; }
+.mc-head strong { font-size: 14px; }
+.mc-routes { display: flex; flex-wrap: wrap; gap: 4px; font-size: 12px; }
+
+/* Dialog */
+.vps-dialog { width: min(960px, calc(100vw - 24px)); max-height: calc(100vh - 48px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sheet); background: var(--surface); color: var(--text); box-shadow: var(--float-shadow); }
+.vps-dialog::backdrop { background: rgba(10, 11, 14, .45); }
+.vps-dialog > div { padding: 20px 24px 24px; }
+.vps-dialog h2 { font-size: 20px; }
+.vps-dialog h3 { font-size: 13px; font-weight: 650; margin: 20px 0 8px; }
+.dlg-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin-top: 12px; font-size: 13px; }
+.kv dt { color: var(--muted); }
+.kv dd { min-width: 0; overflow-wrap: anywhere; }
+.loc-list, .bullets, .inline-list, .review-list, .feed-list { list-style: none; padding: 0; margin: 0; }
+.loc-list li { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.bullets li { position: relative; padding: 4px 0 4px 14px; font-size: 13px; line-height: 1.6; }
+.bullets li::before { content: "·"; position: absolute; left: 2px; color: var(--muted); }
+.inline-list { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; }
+
+/* Results */
+.yabs-out:not(:empty), .result-detail:not([hidden]) { margin: 12px 0; padding: 16px 18px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); }
+.yabs-out h3, .result-detail h3 { font-size: 13px; font-weight: 650; margin: 16px 0 6px; }
+.result-detail h2 { font-size: 15px; }
+.hops { margin: 4px 0 8px; padding-left: 28px; font-size: 12px; line-height: 1.7; }
+.vps details > summary { font-size: 13px; }
+
+/* Reviews and feeds */
+.review-list li { padding: 12px 0; border-bottom: 1px solid var(--rule); display: grid; gap: 4px; }
+.review-body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; font-size: 13.5px; }
+.feed-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.feed-list li.empty { color: var(--muted); }
+.feed-list a { color: var(--text); text-decoration: none; }
+.feed-list a:hover { color: var(--accent); text-decoration: underline; }
+.feed-src { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: var(--radius-chip); padding: 0 6px; white-space: nowrap; }
+
+@media (max-width: 1080px) {
+  .vps-hero { grid-template-columns: 1fr; align-items: start; }
+}
+@media (max-width: 760px) {
+  .two-col { grid-template-columns: 1fr; }
+  .vps-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .vps-dialog > div { padding: 16px; }
+}
+@media (max-width: 480px) {
+  .vps-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .field, .field.grow { flex: 1 1 100%; }
+  .vps select, .vps input:not([type="checkbox"]):not([type="radio"]) { width: 100%; }
+}
