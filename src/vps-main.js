@@ -368,7 +368,9 @@ function analyzeTrace() {
 function updateRouteSubmit() {
   if (!state.trace) return false;
   const submittable = state.trace.results.filter(item => item.carrier && item.code && !item.displayOnly);
-  const note = state.trace.direction !== 'return' ? '只收录回程结果；去程请用下方 Globalping 测量。' : backendNote('vps-results', '线路报告保存') || holdNote('route');
+  // Globalping traces start at its probes, not at the visitor's VPS, so they are shown but never submitted.
+  const note = state.trace.format === 'globalping' ? 'Globalping 从探针发起，不是在你的 VPS 上测的，只展示、不收录。'
+    : state.trace.direction !== 'return' ? '只收录回程结果；去程请用下方 Globalping 测量。' : backendNote('vps-results', '线路报告保存') || holdNote('route');
   $('route-submit').disabled = Boolean(note) || !submittable.length;
   $('route-submit-status').textContent = note || (submittable.length
     ? ['可以提交到本站，只上传运营商、城市、线路代码、可信度与 AS 路径。', submittable.length > 12 ? '一次最多提交前 12 条。' : '', state.trace.cityNote].join('')
