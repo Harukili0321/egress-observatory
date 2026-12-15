@@ -29,12 +29,17 @@ jobs:
           fi
           # The first read only wakes the patrol: a new node list is picked up after it.
           for step in $(seq 1 35); do
-            if curl -fsS --max-time 30 -o board.json "$API/v1/vps/nodes"; then
+            code=$(curl -sS --max-time 30 -D headers.txt -o board.json -w '%{http_code}' "$API/v1/vps/nodes") || code=000
+            if [ "$code" = 429 ]; then
+              wait=$(tr -d '\r' < headers.txt | awk 'tolower($1) == "retry-after:" { print $2 }')
+              echo "Step $step: rate limited, Retry-After ${wait:-not given}. Stopping; the next scheduled run continues."
+              exit 0
+            elif [ "$code" = 200 ]; then
               due=$(jq -r '.due // 0' board.json)
               echo "Step $step: $due nodes waiting."
               if [ "$step" -gt 1 ] && [ "$due" -eq 0 ]; then break; fi
             else
-              echo "Step $step failed."
+              echo "Step $step failed (HTTP $code)."
             fi
             sleep 62
           done

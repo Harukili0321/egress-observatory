@@ -93,6 +93,7 @@ export function merchantCards(merchants, { counts = {}, reviews = {} }) {
 const PAY = { alipay: '支付宝', wechat: '微信', paypal: 'PayPal', card: '信用卡', crypto: '加密货币', unionpay: '银联' };
 
 export function merchantDialog(m, { currency, fx, visitor }) {
+  // A fact that was not found keeps its row: a missing 实名要求 must not read as "none required".
   const info = [
     ['官网', m.website ? link(m.website, new URL(m.website).hostname) : ''],
     ['用途', esc(USES[m.use] || '')],
@@ -100,7 +101,7 @@ export function merchantDialog(m, { currency, fx, visitor }) {
     ['支付方式', esc((m.payment || []).map(item => PAY[item] || item).join('、'))],
     ['实名要求', esc(m.kyc || '')],
     ['工单响应', esc(m.support || '')],
-  ].filter(([, value]) => value);
+  ].map(([name, value]) => [name, value || unknown('—')]);
   const locations = (m.locations || []).map(loc => `<li><span>${esc([loc.city, loc.cc].filter(Boolean).join(' · ') || '未标城市')}${loc.dc ? ` <span class="sub-inline">${esc(loc.dc)}</span>` : ''}</span><span>${loc.routes ? Object.values(loc.routes).map(routePill).join(' ') : '<span class="faint">未宣称</span>'}${loc.source ? ` ${link(loc.source, '出处')}` : ''}</span></li>`).join('');
   const plans = m.plans.length
     ? `<div class="table-wrap"><table class="vps-table compact plans plans-own"><thead><tr><th>方案</th><th class="num">月价</th><th class="num">CPU</th><th class="num">内存</th><th class="num">硬盘</th><th class="num">流量</th><th class="num">端口</th><th>线路标注</th></tr></thead><tbody>${planRows(m.plans.map(plan => ({ plan, merchant: m })), { currency, fx, withMerchant: false })}</tbody></table></div>`
