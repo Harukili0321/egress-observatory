@@ -163,6 +163,8 @@ function scheduleRender() {
     const result = compute(run);
     run.result = result;
     document.body.classList.add('has-result');
+    // Sharing and exporting need a result; the page opens without one.
+    $('share').disabled = $('export').disabled = false;
     const tipState = view.beforeRerender();
     view.renderHero(run, result, app);
     view.renderChecks(run, result);
@@ -546,7 +548,8 @@ $('ip-input').addEventListener('input', () => $('ip-input').classList.remove('is
 $('mask-toggle').addEventListener('click', () => { app.masked = !app.masked; localStorage.setItem('egress-mask', app.masked ? '1' : '0'); view.applyMask(app.masked); });
 $('share').addEventListener('click', share);
 $('export').addEventListener('click', exportReport);
-$('rerun').addEventListener('click', () => app.run && startRun(app.run.ip));
+// Before the first check (the page opens without one) this checks the address in the input, usually the filled-in exit.
+$('rerun').addEventListener('click', () => startRun(app.run?.ip || $('ip-input').value));
 setupOwnKeys(() => { if (app.run) startRun(app.run.ip); });
 document.addEventListener('click', event => {
   const check = event.target.closest('[data-check]');
