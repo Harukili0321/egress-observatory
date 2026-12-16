@@ -597,13 +597,17 @@ function refreshEgress({ autoStart, fill = false }) {
     app.egress = summary;
     button.disabled = false;
     const found = summary.v4 || summary.v6;
+    const missing = '没能识别本机出口 IP，可以直接输入要检测的地址。';
     if (mayStart()) {
       started = true;
       if (found) startRun(found);
-      else $('status').textContent = '没能识别本机出口 IP，可以直接输入要检测的地址。';
+      else $('status').textContent = missing;
     } else if (mayFill()) {
       if (found) fillIn(found);
-      else $('status').textContent = '没能识别本机出口 IP，可以直接输入要检测的地址。';
+      else $('status').textContent = missing;
+    } else if (fill && app.autoStart === token && !app.run) {
+      // The visitor typed another address before the exit was known: keep it, but end the detecting status.
+      $('status').textContent = found ? '已识别本机出口 IP；点「查询」检测你输入的地址，或点「测本机出口」检测本机。' : missing;
     }
     if (app.run) {
       // The egress set decides whether live probes apply; upgrade a run that started before it was known.
