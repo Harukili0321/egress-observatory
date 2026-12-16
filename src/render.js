@@ -442,8 +442,10 @@ export function renderEgress(egress, run, view) {
   if (routed.length) notes.push(['info', `按站点分流：${routed.map(service => `${service.name} → ${service.exits.join('、')}${service.country ? `（${countryName(service.country)}）` : ''}`).join('；')}，与普通网站的出口不同。各服务只看到自己的出口，不额外扣分`]);
   if (egress.domesticDiffers) notes.push(['info', `国内站点看到 ${egress.domestic}，海外站点看到 ${egress.v4}（分流规则生效）`]);
   const note = notes.map(([level, text]) => `<p class="eg-note ${level === 'info' ? '' : level}">${icon(level === 'bad' ? 'bad' : level)}<span>${ipText(text)}</span></p>`).join('');
+  // Opening the page only asks the echo services for this browser's address; the other sites are read once a check starts.
+  const light = egress.light ? '<p class="muted small">打开页面只读取本机地址并填入；开始检测后再读取国内站点、AI 服务和流媒体看到的出口。</p>' : '';
   box.innerHTML = `<ul class="egress-list">${rows}</ul>${note}
-    ${egress.v6 ? '' : '<p class="muted small">没有发现 IPv6 出口。</p>'}`;
+    ${egress.v6 ? '' : '<p class="muted small">没有发现 IPv6 出口。</p>'}${light}`;
 }
 
 // ---------- verdict tiles ----------
