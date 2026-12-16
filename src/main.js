@@ -30,7 +30,7 @@ const app = {
   masked: localStorage.getItem('egress-mask') === '1',
   egress: null, egressPromise: null, health: null, healthPromise: null, healthPending: false, healthAt: 0, run: null, frame: 0,
   // Only the latest check and the latest exit detection may write their results; autoStart is the detection still
-  // allowed to start the self-check (0 once anything else was checked).
+  // allowed to start the self-check or fill in the exit (0 once anything was checked).
   runSeq: 0, egressSeq: 0, autoStart: 0,
 };
 
@@ -204,8 +204,15 @@ function rememberIP(ip) {
 async function startRun(input, fetchPages = true) {
   const parsed = parseIP(input);
   if (!parsed || !checkable(parsed.ip)) { $('status').textContent = mock ? '模拟模式只接受文档保留地址，例如 203.0.113.10。' : '请输入有效的公网 IPv4 或 IPv6 地址。'; return; }
-  // Any check, above all one the visitor asked for, takes the place of a self-check still waiting to start.
+  // Any check, above all one the visitor asked for, takes the place of a self-check still waiting to start and stops
+  // the exit from being filled in.
   app.autoStart = 0;
+  // The page opens waiting for the visitor; until the first check renders, the hero says one is under way.
+  if (!app.run) {
+    $('score-ring').setAttribute('aria-label', '正在检测');
+    $('score-ring').querySelector('.ring-text span').textContent = '检测中';
+    $('verdict').querySelector('.verdict-text').textContent = '正在联合数据库、黑名单与连接实测生成评分…';
+  }
   const seq = ++app.runSeq;
   rememberIP(parsed.ip);
   const healthReady = refreshHealth(true);
@@ -554,34 +561,48 @@ document.addEventListener('click', event => {
 
 /**
  * Detect what websites see as this machine's egress. With autoStart, check the first IPv4 as soon as
- * it is known (or IPv6 when there is no IPv4). Always fresh: switching proxy nodes shows up here.
+ * it is known (or IPv6 when there is no IPv4). With fill, which opening the page uses, only put that
+ * address into the input and leave the check to the visitor. Always fresh: switching proxy nodes shows up here.
  */
-function refreshEgress({ autoStart }) {
+function refreshEgress({ autoStart, fill = false }) {
   let started = false;
+  let filled = '';
   const token = ++app.egressSeq;
   const latest = () => token === app.egressSeq;
-  if (autoStart) app.autoStart = token;
+  if (autoStart || fill) app.autoStart = token;
   const mayStart = () => autoStart && !started && app.autoStart === token;
+  // Filling stops for good once anything is checked, and never replaces an address the visitor typed.
+  const mayFill = () => fill && app.autoStart === token && !app.run && [filled, ''].includes($('ip-input').value.trim());
+  const fillIn = ip => {
+    filled = ip;
+    $('ip-input').value = ip;
+    view.applyMask(app.masked);
+    $('status').textContent = '已填入本机出口 IP，点「查询」开始检测。';
+  };
   const button = $('self-check');
   button.disabled = true;
   app.egress = null;
-  if (autoStart) $('status').textContent = '正在识别本机出口 IP…';
+  if (autoStart || fill) $('status').textContent = '正在识别本机出口 IP…';
   app.egressPromise = detectEgress(undefined, results => {
     if (!latest()) return;
     app.egress = { ...summarizeEgress(results), partial: true };
-    if (mayStart()) {
-      const first = app.egress.v4 || null;
-      if (first && results.find(item => item.id === 'ipify4')?.status !== 'pending') { started = true; startRun(first); }
-    }
+    const first = app.egress.v4 || null;
+    const ready = first && results.find(item => item.id === 'ipify4')?.status !== 'pending';
+    if (ready && mayStart()) { started = true; startRun(first); }
+    else if (ready && !filled && mayFill()) fillIn(first);
     if (app.run) scheduleRender(); else view.renderEgress(app.egress, null, app);
   }, checkable).then(summary => {
     // A newer detection replaced this one: its results are stale and must not overwrite the newer exit.
     if (!latest()) return summary;
     app.egress = summary;
     button.disabled = false;
+    const found = summary.v4 || summary.v6;
     if (mayStart()) {
       started = true;
-      if (summary.v4 || summary.v6) startRun(summary.v4 || summary.v6);
+      if (found) startRun(found);
+      else $('status').textContent = '没能识别本机出口 IP，可以直接输入要检测的地址。';
+    } else if (mayFill()) {
+      if (found) fillIn(found);
       else $('status').textContent = '没能识别本机出口 IP，可以直接输入要检测的地址。';
     }
     if (app.run) {
@@ -642,5 +663,7 @@ view.renderHistory(readHistory());
 view.renderEgress(null, null, app);
 // A mock check opened by URL is the exit from the start, so the first detection already reports it.
 if (mock?.asSelf && requested && parseIP(requested) && checkable(parseIP(requested).ip)) mock.useExit(parseIP(requested).ip);
-refreshEgress({ autoStart: !requested });
+// Opening the page only fills in this browser's exit and leaves the check to the visitor. A link with ?ip= (a shared
+// report or a bookmarklet import) still checks that address at once.
+refreshEgress({ autoStart: false, fill: !requested });
 if (requested) startRun(requested);
