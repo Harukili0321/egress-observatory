@@ -2,7 +2,7 @@
  * Public configuration. Site keys are public by design; secrets live only in the backend runtime.
  * Leave a key empty to hide that check ("未配置") without affecting the score.
  */
-export const API_BASE = 'https://egress-observatory-api.reaper-f.chatgpt.site';
+export const API_BASE = 'https://egress-observatory-api.egress-observatory-backend.workers.dev';
 
 // Cloudflare Turnstile site key (dash.cloudflare.com → Turnstile → Add widget, hostnames below).
 export const TURNSTILE_SITE_KEY = '0x4AAAAAAFzvPT8E7AAeJIDi';
