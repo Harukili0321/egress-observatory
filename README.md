@@ -4,7 +4,7 @@
 
 <img src="docs/screenshot.png" alt="Egress 网站截图" width="900">
 
-打开即检测本机出口 IP，给出一个能说清每一分扣在哪里的质量分。
+打开即填入本机出口 IP，一键检测，给出一个能说清每一分扣在哪里的质量分。
 
 [![在线使用](https://img.shields.io/badge/%E5%9C%A8%E7%BA%BF%E4%BD%BF%E7%94%A8-Egress-2563eb)](https://harukili0321.github.io/egress-observatory/)
 [![Stars](https://img.shields.io/github/stars/Harukili0321/egress-observatory?style=flat)](https://github.com/Harukili0321/egress-observatory/stargazers)
@@ -28,8 +28,8 @@ Egress 联合 20 多个 IP 数据库、16 个 DNS 黑名单、17 个威胁、代
 
 ## 用法
 
-- 打开页面自动识别本机出口并检测；**测本机出口** 按钮随时重新识别（切换代理节点后用它）。
-- 输入任意公网 IPv4 / IPv6 查询别人的地址；此时只计算 IP 信誉，连接实测不适用。`?ip=1.2.3.4` 可直接分享。
+- 打开页面自动识别本机出口并填入输入框，点 **查询** 才开始检测；**测本机出口** 按钮随时重新识别并直接检测（切换代理节点后用它）。
+- 输入任意公网 IPv4 / IPv6 查询别人的地址；此时只计算 IP 信誉，连接实测不适用。`?ip=1.2.3.4` 可直接分享，打开这类链接会直接检测该地址。
 - **隐藏 IP** 遮住页面上所有地址，方便截图；**导出报告** 生成本地 JSON，隐藏状态下 IP 一并打码。
 
 ## VPS 测评
