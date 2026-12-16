@@ -11,7 +11,7 @@ import { SOURCES, runSource } from './sources.js';
 import { setupOwnKeys } from './own-keys.js';
 import { DNSBLS, checkDNSBL, CIDR_LISTS, checkCIDRList, asnAbuseDensity, forgetLists } from './blocklists.js';
 import { fetchASN, inferASN, detectLease } from './asn.js';
-import { detectEgress, summarizeEgress, probeWebRTC, probeDNS, classifyDNS, probeTCP, probeEnvironment, probeIPv6, classifyIPv6, traceProbe } from './probes.js';
+import { detectEgress, OWN_IP_ENDPOINTS, summarizeEgress, probeWebRTC, probeDNS, classifyDNS, probeTCP, probeEnvironment, probeIPv6, classifyIPv6, traceProbe } from './probes.js';
 import { runTurnstile, runRecaptcha } from './captcha.js';
 import { score } from './score.js';
 import * as view from './render.js';
@@ -28,7 +28,8 @@ $('types').addEventListener('click',event=>{
 });
 const app = {
   masked: localStorage.getItem('egress-mask') === '1',
-  egress: null, egressPromise: null, health: null, healthPromise: null, healthPending: false, healthAt: 0, run: null, frame: 0,
+  // egressLight: the latest exit detection only read this browser's own address (what opening the page does).
+  egress: null, egressPromise: null, egressLight: false, health: null, healthPromise: null, healthPending: false, healthAt: 0, run: null, frame: 0,
   // Only the latest check and the latest exit detection may write their results; autoStart is the detection still
   // allowed to start the self-check or fill in the exit (0 once anything was checked).
   runSeq: 0, egressSeq: 0, autoStart: 0,
@@ -239,6 +240,10 @@ async function startRun(input, fetchPages = true) {
     sources: {}, apiSources:{}, pageLookups:{}, chrome:{rows:{},active:false}, providerPages: sameIP(importedProviderIP, parsed.ip) ? {...importedProviderPages} : {}, dnsbl: [], lists: [], asn: null, asnProfile: null, probes: {}, result: null,
   };
   app.run = run;
+  // Opening the page only read this browser's own address to fill it in. A check reads what every site sees (domestic
+  // sites, AI services, streaming), which the exit panel, the split-routing notes and the live probes compare against;
+  // the run is upgraded to a self-check if one of those sites saw the checked address.
+  if (app.egressLight) refreshEgress({ autoStart: false });
   $('ip-input').value = parsed.ip;
   const url = new URL(location.href);
   if (self && !mock?.asSelf) url.searchParams.delete('ip'); else url.searchParams.set('ip', parsed.ip);
@@ -564,8 +569,9 @@ document.addEventListener('click', event => {
 
 /**
  * Detect what websites see as this machine's egress. With autoStart, check the first IPv4 as soon as
- * it is known (or IPv6 when there is no IPv4). With fill, which opening the page uses, only put that
- * address into the input and leave the check to the visitor. Always fresh: switching proxy nodes shows up here.
+ * it is known (or IPv6 when there is no IPv4). With fill, which opening the page uses, ask only the echo
+ * services for this browser's own address, put it into the input and leave the check (and the other sites)
+ * to the visitor. Always fresh: switching proxy nodes shows up here.
  */
 function refreshEgress({ autoStart, fill = false }) {
   let started = false;
@@ -573,6 +579,8 @@ function refreshEgress({ autoStart, fill = false }) {
   const token = ++app.egressSeq;
   const latest = () => token === app.egressSeq;
   if (autoStart || fill) app.autoStart = token;
+  app.egressLight = fill;
+  const mark = summary => fill ? { ...summary, light: true } : summary;
   const mayStart = () => autoStart && !started && app.autoStart === token;
   // Filling stops for good once anything is checked, and never replaces an address the visitor typed.
   const mayFill = () => fill && app.autoStart === token && !app.run && [filled, ''].includes($('ip-input').value.trim());
@@ -588,29 +596,30 @@ function refreshEgress({ autoStart, fill = false }) {
   if (autoStart || fill) $('status').textContent = '正在识别本机出口 IP…';
   app.egressPromise = detectEgress(undefined, results => {
     if (!latest()) return;
-    app.egress = { ...summarizeEgress(results), partial: true };
+    app.egress = mark({ ...summarizeEgress(results), partial: true });
     const first = app.egress.v4 || null;
     const ready = first && results.find(item => item.id === 'ipify4')?.status !== 'pending';
     if (ready && mayStart()) { started = true; startRun(first); }
     else if (ready && !filled && mayFill()) fillIn(first);
     if (app.run) scheduleRender(); else view.renderEgress(app.egress, null, app);
-  }, checkable).then(summary => {
+  }, checkable, fill ? OWN_IP_ENDPOINTS : undefined).then(found => {
+    const summary = mark(found);
     // A newer detection replaced this one: its results are stale and must not overwrite the newer exit.
     if (!latest()) return summary;
     app.egress = summary;
     button.disabled = false;
-    const found = summary.v4 || summary.v6;
+    const own = summary.v4 || summary.v6;
     const missing = '没能识别本机出口 IP，可以直接输入要检测的地址。';
     if (mayStart()) {
       started = true;
-      if (found) startRun(found);
+      if (own) startRun(own);
       else $('status').textContent = missing;
     } else if (mayFill()) {
-      if (found) fillIn(found);
+      if (own) fillIn(own);
       else $('status').textContent = missing;
     } else if (fill && app.autoStart === token && !app.run) {
       // The visitor typed another address before the exit was known: keep it, but end the detecting status.
-      $('status').textContent = found ? '已识别本机出口 IP；点「查询」检测你输入的地址，或点「测本机出口」检测本机。' : missing;
+      $('status').textContent = own ? '已识别本机出口 IP；点「查询」检测你输入的地址，或点「测本机出口」检测本机。' : missing;
     }
     if (app.run) {
       // The egress set decides whether live probes apply; upgrade a run that started before it was known.
@@ -670,7 +679,8 @@ view.renderHistory(readHistory());
 view.renderEgress(null, null, app);
 // A mock check opened by URL is the exit from the start, so the first detection already reports it.
 if (mock?.asSelf && requested && parseIP(requested) && checkable(parseIP(requested).ip)) mock.useExit(parseIP(requested).ip);
-// Opening the page only fills in this browser's exit and leaves the check to the visitor. A link with ?ip= (a shared
-// report or a bookmarklet import) still checks that address at once.
+// Opening the page only asks the echo services for this browser's address, fills it in and leaves the check (and the
+// other sites' view of the exit) to the visitor. A link with ?ip= (a shared report or a bookmarklet import) still
+// checks that address at once, with every site read.
 refreshEgress({ autoStart: false, fill: !requested });
 if (requested) startRun(requested);

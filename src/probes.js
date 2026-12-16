@@ -49,17 +49,23 @@ export const EGRESS_ENDPOINTS = [
   { id: 'netflix', service: 'netflix', name: 'Netflix', host: 'api.fast.com', url: `https://api.fast.com/netflix/speedtest/v2?https=true&token=${FAST_TOKEN}&urlCount=1`, pick: data => data?.client?.ip, place: data => countryCode(data?.client?.location?.country) },
 ];
 
+/**
+ * Opening the page only needs this browser's own address to fill in: two echo services, with Cloudflare's trace for
+ * when ipify cannot be reached. The other sites (domestic, AI services, streaming) are read once a check starts.
+ */
+export const OWN_IP_ENDPOINTS = EGRESS_ENDPOINTS.filter(endpoint => ['ipify4', 'ipify6', 'cloudflare'].includes(endpoint.id));
+
 /** IPIP.net names the place in Chinese: ["中国", "广东", …], with Hong Kong, Macao and Taiwan as provinces of 中国. */
 function ipipCountry(location) {
   if (!Array.isArray(location) || location[0] !== '中国') return null;
   return { 香港: 'HK', 澳门: 'MO', 台湾: 'TW' }[location[1]] || 'CN';
 }
 
-export async function detectEgress(signal, onUpdate, accept = isPublicIP) {
-  const results = EGRESS_ENDPOINTS.map(endpoint => ({
+export async function detectEgress(signal, onUpdate, accept = isPublicIP, endpoints = EGRESS_ENDPOINTS) {
+  const results = endpoints.map(endpoint => ({
     id: endpoint.id, name: endpoint.name, domestic: Boolean(endpoint.domestic), service: endpoint.service || null, host: endpoint.host || null, status: 'pending', ip: null,
   }));
-  await Promise.all(EGRESS_ENDPOINTS.map(async (endpoint, index) => {
+  await Promise.all(endpoints.map(async (endpoint, index) => {
     const result = await getJSON(endpoint.url, { signal, timeout: 8000, as: endpoint.as || 'json' });
     // Google only forwards a subnet; it stands for the exit without naming the address. A reply without the field,
     // or one that cannot be read, fails only this site: the other sites and the probes waiting on them carry on.
