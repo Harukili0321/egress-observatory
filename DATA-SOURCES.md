@@ -87,7 +87,7 @@ IPPure 是国内站点的自建库，上游未具名、方法未公开，只作�
 
 ## 来源网页补全
 
-按 2026-11-05 的用户请求，对字段不足的来源增加单目标网页读取：IPHub、IPQualityScore、IPData、IPRegistry、DB-IP、Scamalytics、ipapi.is、IPQuery、Blackbox。固定目标地址、有限等待，成功和失败均逐源展示。遇到人机校验时停止读取并保留原因；网页未显示的字段保持未知，接口已提供的字段优先。
+按 2026-11-05 的用户请求，对字段不足的来源增加单目标网页读取：IPHub、IPQualityScore、IPData、IPRegistry、DB-IP、Scamalytics、ipapi.is、IPQuery、Blackbox。固定目标地址、有限等待，成功和失败均逐源展示。云端服务里，一个网站连续 3 次读取失败后停读 30 分钟，期间注明“本次未读取”和上次读取失败的时间、原因；网站正常应答、只是没有该 IP 的记录，或者同一次查询里所有网站都没有应答，都不算网站失败。本机服务每次都读。遇到人机校验时停止读取并保留原因；网页未显示的字段保持未知，接口已提供的字段优先。
 
 IPHub 的 `block=0` 覆盖家宽和商业，只展示“家宽或商业”；`block=1` 覆盖代理、VPN 和机房，只展示该组合标签。两者均不推导单独的使用类型。IPQualityScore 只使用目标表格中的明确 VPN、PROXY、TOR 字段及明确风险分。Scamalytics 风险与匿名标记保持同库合并，地理字段不重复投票。
 
@@ -95,7 +95,7 @@ IPHub 的 `block=0` 覆盖家宽和商业，只展示“家宽或商业”；`bl
 
 所有访客默认使用云端 Chromium 读取 IPSuper 的逐库类型、风险分和风险矩阵，并自动补缺；该路径无需插件。`browser-helper` 是当前 Chrome 会话的可选增强，由 Egress 查询入口触发，读取 IPHub、IPQualityScore 与 IPSuper 后关闭临时结果页。独立 Chromium 会话受人机校验限制时保留失败原因，当前 Chrome 的成功报告仍能自动补齐字段。IPHub 除 block 组合标签外，按网页明确的 `proxyType.proxy`、`tor`、`hosting`、`relay` 等字段参与对应投票；组合 block 标签不拆成 VPN 或代理标记。
 
-IPSuper 风险矩阵按其页面图例读取：`detected` 为明确阳性，普通指示格为明确阴性，`null`（不支持）和 `failed`（获取失败）均不参与。逐库的 VPN、Proxy、Tor、Server、Abuse、Bot 分别映射到已有评分字段。IPQualityScore、Scamalytics、AbuseIPDB 的具名风险分进入同库风险评分；其他百分比不自动当作欺诈分。Chrome、官网与间接网页的补充都保留来源和时间，同一数据库不增加重复票。
+IPSuper 风险矩阵按其页面图例读取：`detected` 为明确阳性，普通指示格为明确阴性，`null`（不支持）、`failed`（获取失败）和 `skeleton`（仍在加载）均不参与。云端和本机服务读到第一批结果后，最多再等 10 秒；届时还没返回的数据库按未知处理，页面注明未返回的项数，这样的报告只缓存 60 秒。逐库的 VPN、Proxy、Tor、Server、Abuse、Bot 分别映射到已有评分字段。IPQualityScore、Scamalytics、AbuseIPDB 的具名风险分进入同库风险评分；其他百分比不自动当作欺诈分。Chrome、官网与间接网页的补充都保留来源和时间，同一数据库不增加重复票。
 
 IPOK 补充覆盖其已返回的 IPHub、vpnapi.io、Scamalytics、IPQS、ip-api、ipapi.is、Proxycheck 和 AbuseIPDB 具名行。只有目标一致、行明确成功且观测时间在最近 72 小时的记录用于补缺；时间不明、超过时限和额度不足均保留原因。支持明确的使用 / 公司类型、风险分与匿名标记，已有同库字段优先。IPSuper Chrome 页面与云端页面同时返回时使用较新的观察，避免旧缓存覆盖新补全。
 

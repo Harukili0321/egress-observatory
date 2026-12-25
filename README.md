@@ -195,7 +195,7 @@ python local_server.py
 
 **查询路径**
 
-- **IPinfo 与 IPSuper**：点击“查询”后，服务并行读取该 IP 的 IPinfo 详情页与 IPSuper 多库表，各自校验目标地址并补充缺失字段。同一 IP 的页面结果在内存保留 10 分钟。IPinfo 网页和官方接口合并为一条数据库记录；IPSuper 补充的类型按原库名标识。
+- **IPinfo 与 IPSuper**：点击“查询”后，服务并行读取该 IP 的 IPinfo 详情页与 IPSuper 多库表，各自校验目标地址并补充缺失字段。同一 IP 的页面结果在内存保留 10 分钟；IPSuper 还有数据库没返回时只保留 60 秒。IPinfo 网页和官方接口合并为一条数据库记录；IPSuper 补充的类型按原库名标识。
 - **其他来源**：字段不足时，查询服务进一步尝试 IPHub、IPQualityScore、IPData、IPRegistry、DB-IP、Scamalytics、ipapi.is、IPQuery 和 Blackbox 的固定查询入口。每页核对目标 IP；网页与接口仍为同一条来源记录。受校验、额度或网络限制时逐源保留原因，已有接口结果继续展示。
 - **IPOK**：与已有公开接口同时提供间接补充；第三方失败或额度不足时保留原因。
 - **手动导入**：多源类型区的“从来源网页补全”提供书签与报告导入入口，支持在访客已打开的官方结果页读取字段。

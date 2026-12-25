@@ -432,7 +432,7 @@ async function startRun(input, fetchPages = true) {
             run.ipsuperReturned = SOURCES.filter(source => webTypes(parsed.ip, source.id)).map(source => source.id);
             const n=Object.keys(ipsuperPages).length;
             const fields=Object.values(ipsuperPages).reduce((sum,row)=>sum+Object.keys(row.data.flags).length+(row.data.risk!=null?1:0),0);
-            statuses.ipsuper = {status:'ok',message:`补充 ${n} 库、${fields} 字段`};
+            statuses.ipsuper = {status:'ok',message:`补充 ${n} 库、${fields} 字段${report.pending > 0 ? `，${report.pending} 项未返回` : ''}`};
           }
           refreshTypes(); scheduleRender();
         }).catch(error => {
