@@ -4,6 +4,7 @@ import json
 import os
 import threading
 import time
+from collections import Counter
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -16,12 +17,17 @@ ORIGINS = {LOCAL, "http://localhost:4187", "https://harukili0321.github.io"}
 LOCKS = {name: threading.Lock() for name in ("ipsuper", "ipinfo", "sources")}
 CACHES = {name: {} for name in LOCKS}
 IPSUPER_SETTLE_MS = 10000
+IPSUPER_WAIT_MS = 70000
+
+
+class Unreadable(Exception):
+    """A page that gave no report, with a reason that can be shown to the visitor."""
 
 
 def lookup(ip, provider):
     if provider == "sources":
         return lookup_sources(ip)
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import Error as PageError, TimeoutError as PageTimeout, sync_playwright
     with sync_playwright() as api:
         browser = api.chromium.launch(**launch_options(api))
         page = None
@@ -36,14 +42,27 @@ def lookup(ip, provider):
                 page.get_by_text("Summary", exact=True).first.wait_for(state="attached", timeout=10000)
                 raw = page.locator("body").inner_text().split("Table of Contents")[0]
                 return {"ip": ip, "text": raw[:120000], "time": int(time.time()*1000)}
-            page.goto("https://ipsuper.com/?ip=" + ip, wait_until="domcontentloaded", timeout=30000)
+            answers = Counter()
+            page.on("response", lambda r: answers.update([r.status]) if r.request.method == "POST" and r.url.startswith("https://api.ipsuper.com/") else None)
+            began = time.monotonic()
+            try:
+                response = page.goto("https://ipsuper.com/?ip=" + ip, wait_until="domcontentloaded", timeout=30000)
+            except PageTimeout:
+                raise Unreadable("IPSuper 网页 30 秒内没有打开") from None
+            except PageError:
+                raise Unreadable("IPSuper 网页连接失败") from None
+            opened = round(time.monotonic() - began)
+            if response and response.headers.get("cf-mitigated") == "challenge":
+                raise Unreadable("IPSuper 网页需要人机校验")
+            if not response or response.status >= 400:
+                raise Unreadable(f"IPSuper 网页返回 HTTP {response.status}" if response else "IPSuper 网页没有响应")
             # Placeholders shimmer until the last database has answered, and drawing that costs as much CPU as the page's
             # own scripts: on the cloud container's share of a core the first result came after more than a minute.
             page.add_style_tag(content="*,*::before,*::after{animation:none!important;transition:none!important}")
             # The databases answer one by one, and a failing one takes many seconds. Once the first result shows, the rest
             # get IPSUPER_SETTLE_MS; what is still loading then is read as unknown and counted in `pending`, which keeps the
             # report from being cached as a complete one. Checked once a second, not per frame.
-            page.wait_for_function(r"""({ip, settle}) => {
+            ready = r"""({ip, settle}) => {
               const inputMatches = [...document.querySelectorAll('input')].some(el => el.value.trim() === ip);
               const targetShown = inputMatches || [...document.querySelectorAll('a[href]')].some(a => a.textContent.trim() === ip && new URL(a.href, location.href).searchParams.get('ip') === ip);
               const grid = document.querySelector('.attributes-grid');
@@ -52,7 +71,16 @@ def lookup(ip, provider):
               window.egressFirstResult ??= performance.now();
               const running = document.body.innerText.match(/\d+\s*tasks,?\s*(\d+)\s*running/i);
               return !running || Number(running[1]) === 0 || performance.now() - window.egressFirstResult >= settle;
-            }""", arg={"ip": ip, "settle": IPSUPER_SETTLE_MS}, polling=1000, timeout=70000)
+            }"""
+            try:
+                page.wait_for_function(ready, arg={"ip": ip, "settle": IPSUPER_SETTLE_MS}, polling=1000, timeout=IPSUPER_WAIT_MS)
+            except PageTimeout:
+                # Results that came too late to settle are still results: read them, and count the rest as pending.
+                if not page.evaluate("() => window.egressFirstResult !== undefined"):
+                    tasks = page.evaluate(r"() => document.body.innerText.match(/(\d+)\s*tasks,?\s*(\d+)\s*running/i)?.slice(1).map(Number)") or [0, 0]
+                    state = f"{tasks[0]} 项中 {tasks[1]} 项未返回" if tasks[0] else "页面还没开始查询"
+                    codes = "接口返回 " + "、".join(f"{code}×{n}" for code, n in sorted(answers.items())) if answers else "接口没有响应"
+                    raise Unreadable(f"IPSuper 网页 {IPSUPER_WAIT_MS // 1000} 秒内没有显示结果：{state}，{codes}，打开网页用了 {opened} 秒") from None
             return page.locator(".attributes-grid").filter(has_text="公司类型").first.evaluate(r"""grid => {
               const headers = [...grid.querySelectorAll(':scope > .grid-header')].slice(1).map(n=>n.innerText.trim());
               const rows = {};
@@ -148,8 +176,8 @@ class Handler(SimpleHTTPRequestHandler):
                 cache[ip] = result
             self.reply(200,result)
         except Exception as exc:
-            print(provider, type(exc).__name__, flush=True)
-            self.reply(502, {"error":provider + " 网页未返回可读取的报告"})
+            print(provider, exc if isinstance(exc, Unreadable) else type(exc).__name__, flush=True)
+            self.reply(502, {"error":str(exc) if isinstance(exc, Unreadable) else provider + " 网页未返回可读取的报告"})
         finally:
             lock.release()
 
