@@ -49,10 +49,14 @@ def launch_options(api):
     return options
 
 
-# A site that failed this many lookups in a row is left alone for a while and reported with its last reason, so that it
-# stops taking browser time from lookups that can succeed. After that, one lookup tries it again.
-REFUSALS = 3
+# A site that failed this many lookups in a row is not read for a while, so that it stops taking browser time from lookups
+# that can succeed. Its rows then say so and keep the time of the last real attempt. After that, one lookup tries it again.
+FAILURES = 3
 REST_SECONDS = 1800
+
+
+class NoRecord(ValueError):
+    """The site answered for this IP but has nothing usable on it, which says nothing about other IPs."""
 
 
 def lookup_sources(ip, record=None):
@@ -90,7 +94,7 @@ async def _lookup(ip, record):
                         if payload.get("captchaRequired"):
                             raise ValueError("IPHub 网页需要人机校验")
                         if payload.get("success") is not True or payload.get("data", {}).get("ip") != ip:
-                            raise ValueError("IPHub 网页未返回目标记录")
+                            raise NoRecord("IPHub 网页未返回目标记录")
                         raw = payload["data"]
                     else:
                         response = await page.goto(url.format(ip=ip), wait_until="commit", timeout=20000)
@@ -113,26 +117,26 @@ async def _lookup(ip, record):
                         except Exception as exc:
                             if time.monotonic() >= end:
                                 message = str(exc).split("Error: ")[-1].split("\n")[0]
-                                raise ValueError(message if message.startswith("网页") else "网页字段暂不可读取") from None
+                                error = NoRecord if message.startswith("目标 IP 已匹配") else ValueError
+                                raise error(message if message.startswith("网页") else "网页字段暂不可读取") from None
                             await asyncio.sleep(0.8)
-                    return provider, {"status": "ok", "data": observed["data"], "site": url.format(ip=ip), "time": int(time.time()*1000)}
+                    return provider, True, {"status": "ok", "data": observed["data"], "site": url.format(ip=ip), "time": int(time.time()*1000)}
                 except Exception as exc:
                     message = str(exc) if isinstance(exc, ValueError) else "网页加载或查询超时"
-                    return provider, {"status": "error", "error": message[:100], "site": url.format(ip=ip), "time": int(time.time()*1000)}
+                    return provider, isinstance(exc, NoRecord), {"status": "error", "error": message[:100], "site": url.format(ip=ip), "time": int(time.time()*1000)}
                 finally:
                     await page.close()
         now = time.monotonic()
-        resting = {name: reason for name, (failures, reason, until) in record.items() if failures >= REFUSALS and now < until}
+        rows = {name: {"status": "error", "error": ("该网站近期连续读取失败，本次未读取：" + reason)[:100], "site": SITES[name].format(ip=ip), "time": tried}
+                for name, (failures, reason, tried, until) in record.items() if failures >= FAILURES and now < until}
         try:
-            results = dict(await asyncio.gather(*(read(name, url) for name, url in SITES.items() if name not in resting)))
-            for name, row in results.items():
-                if row["status"] == "ok":
+            for name, answered, row in await asyncio.gather(*(read(name, url) for name, url in SITES.items() if name not in rows)):
+                rows[name] = row
+                if answered:
                     record.pop(name, None)
                 else:
-                    record[name] = (record.get(name, (0,))[0] + 1, row["error"], time.monotonic() + REST_SECONDS)
-            for name, reason in resting.items():
-                results[name] = {"status": "error", "error": reason, "site": SITES[name].format(ip=ip), "time": int(time.time()*1000)}
-            return {"ip": ip, "time": int(time.time()*1000), "sources": {name: results[name] for name in SITES}}
+                    record[name] = (record.get(name, (0,))[0] + 1, row["error"], row["time"], time.monotonic() + REST_SECONDS)
+            return {"ip": ip, "time": int(time.time()*1000), "sources": {name: rows[name] for name in SITES}}
         finally:
             await context.close()
             await browser.close()

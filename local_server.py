@@ -39,7 +39,8 @@ def lookup(ip, provider):
             # own scripts: on the cloud container's share of a core the first result came after more than a minute.
             page.add_style_tag(content="*,*::before,*::after{animation:none!important;transition:none!important}")
             # The databases answer one by one, and a failing one takes many seconds. Once the first result shows, the rest
-            # get IPSUPER_SETTLE_MS; what is still loading then is read as unknown. Checked once a second, not per frame.
+            # get IPSUPER_SETTLE_MS; what is still loading then is read as unknown and counted in `pending`, which keeps the
+            # report from being cached as a complete one. Checked once a second, not per frame.
             page.wait_for_function(r"""({ip, settle}) => {
               const inputMatches = [...document.querySelectorAll('input')].some(el => el.value.trim() === ip);
               const targetShown = inputMatches || [...document.querySelectorAll('a[href]')].some(a => a.textContent.trim() === ip && new URL(a.href, location.href).searchParams.get('ip') === ip);
@@ -83,7 +84,8 @@ def lookup(ip, provider):
                 });
                 if (Object.keys(flags).length) riskFlags[label.innerText.trim()] = flags;
               }
-              return {headers,rows,riskPercent,riskFlags,ip:new URL(location.href).searchParams.get('ip'),time:Date.now()};
+              const running = document.body.innerText.match(/\d+\s*tasks,?\s*(\d+)\s*running/i);
+              return {headers,rows,riskPercent,riskFlags,pending:running ? Number(running[1]) : 0,ip:new URL(location.href).searchParams.get('ip'),time:Date.now()};
             }""")
         except Exception:
             # A crashed/closed browser must not replace the original error during cleanup.
@@ -135,7 +137,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self.reply(429, {"error":"上一轮网页查询仍在运行"})
         try:
             result = cache.get(ip)
-            ttl = 60000 if provider == "sources" and result and any(row.get("status") != "ok" for row in result.get("sources", {}).values()) else 600000
+            partial = result and (result.get("pending") or provider == "sources" and any(row.get("status") != "ok" for row in result.get("sources", {}).values()))
+            ttl = 60000 if partial else 600000
             if not result or time.time()*1000-result["time"] > ttl:
                 result = lookup(ip, provider)
                 if result["ip"] != ip: raise ValueError()

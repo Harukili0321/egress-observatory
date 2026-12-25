@@ -19,7 +19,9 @@ export async function lookupPage(provider, ip, signal, progress = () => {}) {
   const key = `${provider}:${ip}`;
   signal.throwIfAborted();
   const cached = reports.get(key);
-  const cacheMs = provider === 'sources' && Object.values(cached?.sources || {}).some(row => row.status !== 'ok') ? 60000 : 600000;
+  // An IPSuper report read before every database had answered says how many were pending.
+  const partial = cached?.pending > 0 || provider === 'sources' && Object.values(cached?.sources || {}).some(row => row.status !== 'ok');
+  const cacheMs = partial ? 60000 : 600000;
   if (cached && Date.now() - cached.time < cacheMs) return cached;
   const relay = { url: `${API_BASE}/v1/page/${provider}?ip=${encodeURIComponent(ip)}`, method: 'GET', timeout: 145000 };
   const local = Boolean(PAGE_LOOKUP_BASE);
