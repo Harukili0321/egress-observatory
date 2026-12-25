@@ -18,10 +18,19 @@ LOCKS = {name: threading.Lock() for name in ("ipsuper", "ipinfo", "sources")}
 CACHES = {name: {} for name in LOCKS}
 IPSUPER_SETTLE_MS = 10000
 IPSUPER_WAIT_MS = 70000
+# One database out of quota also answers 429; this many in one report mean that IPSuper is limiting our address.
+IPSUPER_LIMITED = 4
 
 
 class Unreadable(Exception):
-    """A page that gave no report, with a reason that can be shown to the visitor."""
+    """A page that gave no report, with a reason that can be shown to the visitor.
+
+    `rest` is how many seconds a site that limits our lookups should be left alone.
+    """
+
+    def __init__(self, reason, rest=0):
+        super().__init__(reason)
+        self.rest = rest
 
 
 def lookup(ip, provider):
@@ -43,7 +52,15 @@ def lookup(ip, provider):
                 raw = page.locator("body").inner_text().split("Table of Contents")[0]
                 return {"ip": ip, "text": raw[:120000], "time": int(time.time()*1000)}
             answers = Counter()
-            page.on("response", lambda r: answers.update([r.status]) if r.request.method == "POST" and r.url.startswith("https://api.ipsuper.com/") else None)
+            waits = []
+
+            def note(answer):
+                if answer.request.method == "POST" and answer.url.startswith("https://api.ipsuper.com/"):
+                    answers[answer.status] += 1
+                    asked = answer.headers.get("retry-after", "")
+                    if answer.status == 429 and asked.isdigit():
+                        waits.append(int(asked))
+            page.on("response", note)
             began = time.monotonic()
             try:
                 response = page.goto("https://ipsuper.com/?ip=" + ip, wait_until="domcontentloaded", timeout=30000)
@@ -66,22 +83,30 @@ def lookup(ip, provider):
               const inputMatches = [...document.querySelectorAll('input')].some(el => el.value.trim() === ip);
               const targetShown = inputMatches || [...document.querySelectorAll('a[href]')].some(a => a.textContent.trim() === ip && new URL(a.href, location.href).searchParams.get('ip') === ip);
               const grid = document.querySelector('.attributes-grid');
+              const tasks = document.body.innerText.match(/(\d+)\s*tasks,?\s*(\d+)\s*running/i)?.slice(1).map(Number);
               if (!targetShown || new URL(location.href).searchParams.get('ip') !== ip || !grid?.innerText.includes('公司类型')
-                || !([...grid.querySelectorAll('.grid-cell')].some(c => /家宽|机房|商业|移动|教育|政府/.test(c.innerText)) || document.querySelector('.risk-scores .right-label[title]'))) return false;
+                || !([...grid.querySelectorAll('.grid-cell')].some(c => /家宽|机房|商业|移动|教育|政府/.test(c.innerText)) || document.querySelector('.risk-scores .right-label[title]'))) {
+                // Every database has answered and none had a result. Tasks start in two rounds, so wait out the gap between them.
+                const idle = tasks?.[0] > 0 && tasks[1] === 0;
+                window.egressIdleSince = idle ? window.egressIdleSince ?? performance.now() : undefined;
+                return idle && performance.now() - window.egressIdleSince >= 5000;
+              }
               window.egressFirstResult ??= performance.now();
-              const running = document.body.innerText.match(/\d+\s*tasks,?\s*(\d+)\s*running/i);
-              return !running || Number(running[1]) === 0 || performance.now() - window.egressFirstResult >= settle;
+              return !tasks || tasks[1] === 0 || performance.now() - window.egressFirstResult >= settle;
             }"""
             try:
                 page.wait_for_function(ready, arg={"ip": ip, "settle": IPSUPER_SETTLE_MS}, polling=1000, timeout=IPSUPER_WAIT_MS)
             except PageTimeout:
-                # Results that came too late to settle are still results: read them, and count the rest as pending.
-                if not page.evaluate("() => window.egressFirstResult !== undefined"):
-                    tasks = page.evaluate(r"() => document.body.innerText.match(/(\d+)\s*tasks,?\s*(\d+)\s*running/i)?.slice(1).map(Number)") or [0, 0]
-                    state = f"{tasks[0]} 项中 {tasks[1]} 项未返回" if tasks[0] else "页面还没开始查询"
-                    codes = "接口返回 " + "、".join(f"{code}×{n}" for code, n in sorted(answers.items())) if answers else "接口没有响应"
-                    raise Unreadable(f"IPSuper 网页 {IPSUPER_WAIT_MS // 1000} 秒内没有显示结果：{state}，{codes}，打开网页用了 {opened} 秒") from None
-            return page.locator(".attributes-grid").filter(has_text="公司类型").first.evaluate(r"""grid => {
+                pass  # Results that came too late to settle are still results: they are read below, the rest as pending.
+            rest = 0 if answers[429] < IPSUPER_LIMITED else min(1800, max(60, *waits)) if waits else 600
+            if not page.evaluate("() => window.egressFirstResult !== undefined"):
+                codes = "接口返回 " + "、".join(f"{code}×{n}" for code, n in sorted(answers.items())) if answers else "接口没有响应"
+                if rest:
+                    raise Unreadable(f"IPSuper 限制了查询频率（{codes}）", rest)
+                tasks = page.evaluate(r"() => document.body.innerText.match(/(\d+)\s*tasks,?\s*(\d+)\s*running/i)?.slice(1).map(Number)") or [0, 0]
+                state = f"{tasks[0]} 项中 {tasks[1]} 项未返回" if tasks[0] else "页面还没开始查询"
+                raise Unreadable(f"IPSuper 网页没有显示结果：{state}，{codes}，打开网页用了 {opened} 秒")
+            report = page.locator(".attributes-grid").filter(has_text="公司类型").first.evaluate(r"""grid => {
               const headers = [...grid.querySelectorAll(':scope > .grid-header')].slice(1).map(n=>n.innerText.trim());
               const rows = {};
               for(const label of grid.querySelectorAll(':scope > .grid-label')) {
@@ -117,6 +142,7 @@ def lookup(ip, provider):
               const running = document.body.innerText.match(/\d+\s*tasks,?\s*(\d+)\s*running/i);
               return {headers,rows,riskPercent,riskFlags,pending:running ? Number(running[1]) : 0,ip:new URL(location.href).searchParams.get('ip'),time:Date.now()};
             }""")
+            return {**report, "rest": rest} if rest else report
         except Exception:
             # A crashed/closed browser must not replace the original error during cleanup.
             if page and not page.is_closed():
