@@ -26,7 +26,9 @@ def lookup(ip, provider):
         browser = api.chromium.launch(**launch_options(api))
         page = None
         try:
-            page = browser.new_page(locale="zh-CN")
+            # IPinfo sends the whole report in its HTML. Not running the page's scripts takes a third less CPU, and the report
+            # is there at once instead of after they have run. IPSuper fills its tables with scripts.
+            page = browser.new_page(locale="zh-CN", java_script_enabled=provider != "ipinfo")
             if provider == "ipinfo":
                 response = page.goto("https://ipinfo.io/" + ip, wait_until="domcontentloaded", timeout=30000)
                 if not response or response.status != 200 or urlsplit(page.url).hostname != "ipinfo.io":
