@@ -95,7 +95,7 @@ IPHub 的 `block=0` 覆盖家宽和商业，只展示“家宽或商业”；`bl
 
 所有访客默认使用云端 Chromium 读取 IPSuper 的逐库类型、风险分和风险矩阵，并自动补缺；该路径无需插件。`browser-helper` 是当前 Chrome 会话的可选增强，由 Egress 查询入口触发，读取 IPHub、IPQualityScore 与 IPSuper 后关闭临时结果页。独立 Chromium 会话受人机校验限制时保留失败原因，当前 Chrome 的成功报告仍能自动补齐字段。IPHub 除 block 组合标签外，按网页明确的 `proxyType.proxy`、`tor`、`hosting`、`relay` 等字段参与对应投票；组合 block 标签不拆成 VPN 或代理标记。
 
-IPSuper 风险矩阵按其页面图例读取：`detected` 为明确阳性，普通指示格为明确阴性，`null`（不支持）、`failed`（获取失败）和 `skeleton`（仍在加载）均不参与。云端和本机服务读到第一批结果后，最多再等 10 秒；届时还没返回的数据库按未知处理，页面注明未返回的项数，这样的报告只缓存 60 秒。网页要求人机校验、打不开或限定时间内没有结果时，不再等待，返回具体原因。逐库的 VPN、Proxy、Tor、Server、Abuse、Bot 分别映射到已有评分字段。IPQualityScore、Scamalytics、AbuseIPDB 的具名风险分进入同库风险评分；其他百分比不自动当作欺诈分。Chrome、官网与间接网页的补充都保留来源和时间，同一数据库不增加重复票。
+IPSuper 风险矩阵按其页面图例读取：`detected` 为明确阳性，普通指示格为明确阴性，`null`（不支持）、`failed`（获取失败）和 `skeleton`（仍在加载）均不参与。云端和本机服务读到第一批结果后，最多再等 10 秒；届时还没返回的数据库按未知处理，页面注明未返回的项数，这样的报告只缓存 60 秒。网页要求人机校验、打不开、各数据库都没有结果或超过限定时间时，不再等待，返回具体原因。IPSuper 按出口 IP 限制频率；云端服务的所有查询共用一个出口，收到 429 后按对方给的时间（没给则 10 分钟）暂停读取，期间直接告诉访客多久后再试。逐库的 VPN、Proxy、Tor、Server、Abuse、Bot 分别映射到已有评分字段。IPQualityScore、Scamalytics、AbuseIPDB 的具名风险分进入同库风险评分；其他百分比不自动当作欺诈分。Chrome、官网与间接网页的补充都保留来源和时间，同一数据库不增加重复票。
 
 IPOK 补充覆盖其已返回的 IPHub、vpnapi.io、Scamalytics、IPQS、ip-api、ipapi.is、Proxycheck 和 AbuseIPDB 具名行。只有目标一致、行明确成功且观测时间在最近 72 小时的记录用于补缺；时间不明、超过时限和额度不足均保留原因。支持明确的使用 / 公司类型、风险分与匿名标记，已有同库字段优先。IPSuper Chrome 页面与云端页面同时返回时使用较新的观察，避免旧缓存覆盖新补全。
 
