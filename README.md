@@ -99,7 +99,7 @@ Egress 联合 20 多个 IP 数据库、16 个 DNS 黑名单、17 个威胁、代
 
 ## 自动代码审查
 
-[Claude PR Review](https://github.com/Harukili0321/egress-observatory/actions/workflows/claude-review.yml) 在具备仓库写权限的触发者更新同仓库非草稿 PR 时自动运行，固定使用 `claude-opus-5-5`、High 推理强度，并以 `github-actions[bot]` 发布绑定实际 head commit 的 GitHub Review。新提交会取消旧运行，过期、已关闭或已转为草稿的 PR 不发布报告；审查只发表意见，不批准或合并 PR。
+[Claude PR Review](https://github.com/Harukili0321/egress-observatory/actions/workflows/claude-review.yml) 在具备仓库写权限的触发者更新同仓库非草稿 PR 时自动运行，固定使用 `claude-opus-5-6`、High 推理强度，并以 `github-actions[bot]` 发布绑定实际 head commit 的 GitHub Review。新提交会取消旧运行，过期、已关闭或已转为草稿的 PR 不发布报告；审查只发表意见，不批准或合并 PR。
 
 仓库管理员在 [Actions Secrets](https://github.com/Harukili0321/egress-observatory/settings/secrets/actions) 配置专用的 `ANTHROPIC_API_KEY` 后生效，调用计入该 key 所属的 Claude Console 工作区。缺少密钥时工作流摘要会明确显示待配置并跳过审查。维护者也可在工作流页面点击 **Run workflow**，输入 PR 编号手动运行；fork PR 使用这个维护者入口。
 

@@ -48,7 +48,7 @@ Issue 写清目标、范围、实际入口、完成条件和依赖；直接来�
 
 ## 自动化入口
 
-- [Claude PR Review](https://github.com/Harukili0321/egress-observatory/actions/workflows/claude-review.yml)：可信写权限触发者的同仓库非草稿 PR 自动审查；fork PR 由维护者输入编号手动运行。模型和推理强度以工作流为准，当前为 `claude-opus-5-5` / `high`。结果只发表静态意见，不批准或自动合并。
+- [Claude PR Review](https://github.com/Harukili0321/egress-observatory/actions/workflows/claude-review.yml)：可信写权限触发者的同仓库非草稿 PR 自动审查；fork PR 由维护者输入编号手动运行。模型和推理强度以工作流为准，当前为 `claude-opus-5-6` / `high`。结果只发表静态意见，不批准或自动合并。
 - [PR Labels](https://github.com/Harukili0321/egress-observatory/actions/workflows/pr-labels.yml)：按变更路径添加 area 与 documentation 标签；维护者也可输入当前或历史 PR 编号手动运行。PR 事件先触发无权限的 PR Labels Trigger，它结束后再由默认分支上的 PR Labels 写入标签，PR 修改工作流拿不到写权限；fork PR 同样自动打标签（首次贡献者的运行需维护者批准）。只读取默认分支上的配置与 PR 文件列表。
 - [Copilot Setup Steps](https://github.com/Harukili0321/egress-observatory/actions/workflows/copilot-setup-steps.yml)：从 Actions 的 Run workflow 或 `gh workflow run copilot-setup-steps.yml --ref master` 准备可运行环境。
 - [Prepare Helper Release](https://github.com/Harukili0321/egress-observatory/actions/workflows/helper-release.yml)：从默认分支生成绑定 commit 的 draft Release，自定义附件仅包含离线包、Chrome/Firefox 商店包三个 ZIP。不会自动提交商店。
