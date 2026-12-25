@@ -127,14 +127,18 @@ async def _lookup(ip, record):
                 finally:
                     await page.close()
         now = time.monotonic()
-        rows = {name: {"status": "error", "error": ("该网站近期连续读取失败，本次未读取：" + reason)[:100], "site": SITES[name].format(ip=ip), "time": tried}
+        ago = lambda tried: max(1, round((time.time()*1000 - tried) / 60000))
+        rows = {name: {"status": "error", "error": f"该网站近期连续读取失败，本次未读取；{ago(tried)} 分钟前：{reason}"[:100], "site": SITES[name].format(ip=ip), "time": tried}
                 for name, (failures, reason, tried, until) in record.items() if failures >= FAILURES and now < until}
         try:
-            for name, answered, row in await asyncio.gather(*(read(name, url) for name, url in SITES.items() if name not in rows)):
+            read_now = await asyncio.gather(*(read(name, url) for name, url in SITES.items() if name not in rows))
+            # When not a single site answered, the browser or the network failed, not the sites.
+            working = any(answered for _, answered, _ in read_now)
+            for name, answered, row in read_now:
                 rows[name] = row
                 if answered:
                     record.pop(name, None)
-                else:
+                elif working:
                     record[name] = (record.get(name, (0,))[0] + 1, row["error"], row["time"], time.monotonic() + REST_SECONDS)
             return {"ip": ip, "time": int(time.time()*1000), "sources": {name: rows[name] for name in SITES}}
         finally:

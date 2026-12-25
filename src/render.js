@@ -914,6 +914,7 @@ function lookupLabel(row) {
   if (row.status === 'pending') return '查询中';
   if (row.status === 'ok') return '已读取';
   const reason = row.error || row.message || '';
+  if (/本次未读取/.test(reason)) return '未读取';
   if (/出口与目标不同/.test(reason)) return '出口不同';
   if (/停止|取消/.test(reason)) return '已停止';
   if (/额度|频率|限流|429/.test(reason)) return '限流';
