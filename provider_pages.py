@@ -49,11 +49,18 @@ def launch_options(api):
     return options
 
 
-def lookup_sources(ip):
-    return asyncio.run(_lookup(ip))
+# A site that failed this many lookups in a row is left alone for a while and reported with its last reason, so that it
+# stops taking browser time from lookups that can succeed. After that, one lookup tries it again.
+REFUSALS = 3
+REST_SECONDS = 1800
 
 
-async def _lookup(ip):
+def lookup_sources(ip, record=None):
+    """Read the fixed sites. `record` is a dict the caller keeps between lookups; without one, every site is always read."""
+    return asyncio.run(_lookup(ip, {} if record is None else record))
+
+
+async def _lookup(ip, record):
     from playwright.async_api import async_playwright
     extractor = (Path(__file__).parent / "src" / "page-extract.js").read_text(encoding="utf-8").replace("export function", "function")
     evaluate = "({provider,ip,raw}) => {" + extractor + "; return extractProviderPage(provider,ip,raw); }"
@@ -114,9 +121,18 @@ async def _lookup(ip):
                     return provider, {"status": "error", "error": message[:100], "site": url.format(ip=ip), "time": int(time.time()*1000)}
                 finally:
                     await page.close()
+        now = time.monotonic()
+        resting = {name: reason for name, (failures, reason, until) in record.items() if failures >= REFUSALS and now < until}
         try:
-            results = await asyncio.gather(*(read(name, url) for name, url in SITES.items()))
-            return {"ip": ip, "time": int(time.time()*1000), "sources": dict(results)}
+            results = dict(await asyncio.gather(*(read(name, url) for name, url in SITES.items() if name not in resting)))
+            for name, row in results.items():
+                if row["status"] == "ok":
+                    record.pop(name, None)
+                else:
+                    record[name] = (record.get(name, (0,))[0] + 1, row["error"], time.monotonic() + REST_SECONDS)
+            for name, reason in resting.items():
+                results[name] = {"status": "error", "error": reason, "site": SITES[name].format(ip=ip), "time": int(time.time()*1000)}
+            return {"ip": ip, "time": int(time.time()*1000), "sources": {name: results[name] for name in SITES}}
         finally:
             await context.close()
             await browser.close()

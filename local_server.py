@@ -15,6 +15,7 @@ LOCAL = "http://127.0.0.1:4187"
 ORIGINS = {LOCAL, "http://localhost:4187", "https://harukili0321.github.io"}
 LOCKS = {name: threading.Lock() for name in ("ipsuper", "ipinfo", "sources")}
 CACHES = {name: {} for name in LOCKS}
+IPSUPER_SETTLE_MS = 10000
 
 
 def lookup(ip, provider):
@@ -34,25 +35,28 @@ def lookup(ip, provider):
                 raw = page.locator("body").inner_text().split("Table of Contents")[0]
                 return {"ip": ip, "text": raw[:120000], "time": int(time.time()*1000)}
             page.goto("https://ipsuper.com/?ip=" + ip, wait_until="domcontentloaded", timeout=30000)
-            page.wait_for_function("""ip => {
+            # Placeholders shimmer until the last database has answered, and drawing that costs as much CPU as the page's
+            # own scripts: on the cloud container's share of a core the first result came after more than a minute.
+            page.add_style_tag(content="*,*::before,*::after{animation:none!important;transition:none!important}")
+            # The databases answer one by one, and a failing one takes many seconds. Once the first result shows, the rest
+            # get IPSUPER_SETTLE_MS; what is still loading then is read as unknown. Checked once a second, not per frame.
+            page.wait_for_function(r"""({ip, settle}) => {
               const inputMatches = [...document.querySelectorAll('input')].some(el => el.value.trim() === ip);
               const targetShown = inputMatches || [...document.querySelectorAll('a[href]')].some(a => a.textContent.trim() === ip && new URL(a.href, location.href).searchParams.get('ip') === ip);
               const grid = document.querySelector('.attributes-grid');
-              return targetShown && new URL(location.href).searchParams.get('ip') === ip && grid?.innerText.includes('公司类型')
-                && ([...grid.querySelectorAll('.grid-cell')].some(c => /家宽|机房|商业|移动|教育|政府/.test(c.innerText)) || document.querySelector('.risk-scores .right-label[title]'))
-                ;
-            }""", arg=ip, timeout=60000)
-            page.wait_for_function(r"""() => {
-              const running=document.body.innerText.match(/\d+\s*tasks,?\s*(\d+)\s*running/i);
-              return !running || Number(running[1])===0;
-            }""", timeout=60000)
+              if (!targetShown || new URL(location.href).searchParams.get('ip') !== ip || !grid?.innerText.includes('公司类型')
+                || !([...grid.querySelectorAll('.grid-cell')].some(c => /家宽|机房|商业|移动|教育|政府/.test(c.innerText)) || document.querySelector('.risk-scores .right-label[title]'))) return false;
+              window.egressFirstResult ??= performance.now();
+              const running = document.body.innerText.match(/\d+\s*tasks,?\s*(\d+)\s*running/i);
+              return !running || Number(running[1]) === 0 || performance.now() - window.egressFirstResult >= settle;
+            }""", arg={"ip": ip, "settle": IPSUPER_SETTLE_MS}, polling=1000, timeout=70000)
             return page.locator(".attributes-grid").filter(has_text="公司类型").first.evaluate(r"""grid => {
               const headers = [...grid.querySelectorAll(':scope > .grid-header')].slice(1).map(n=>n.innerText.trim());
               const rows = {};
               for(const label of grid.querySelectorAll(':scope > .grid-label')) {
                 const values = [];
                 let cell = label.nextElementSibling;
-                while(cell?.classList.contains('grid-cell')) { values.push(cell.innerText.trim()); cell=cell.nextElementSibling; }
+                while(cell?.classList.contains('grid-cell')) { values.push(cell.querySelector('.skeleton') ? '' : cell.innerText.trim()); cell=cell.nextElementSibling; }
                 if(values.length===headers.length) rows[label.innerText.trim()]=values;
               }
               const riskPercent = {};
@@ -74,8 +78,8 @@ def lookup(ip, provider):
                 cells.forEach((cell,i)=>{
                   const key = flagKeys[flagNames[i]]; const indicator = cell.querySelector('.factor-indicator');
                   // The legend defines bare indicator = negative, detected = positive,
-                  // null = unsupported, failed = unavailable. Only the first two vote.
-                  if (key && indicator && !indicator.classList.contains('null') && !indicator.classList.contains('failed')) flags[key] = indicator.classList.contains('detected');
+                  // null = unsupported, failed = unavailable, skeleton = still loading. Only the first two vote.
+                  if (key && indicator && !['null','failed','skeleton'].some(name => indicator.classList.contains(name))) flags[key] = indicator.classList.contains('detected');
                 });
                 if (Object.keys(flags).length) riskFlags[label.innerText.trim()] = flags;
               }
