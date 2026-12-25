@@ -75,10 +75,12 @@ def lookup(ip, provider):
             try:
                 page.wait_for_function(ready, arg={"ip": ip, "settle": IPSUPER_SETTLE_MS}, polling=1000, timeout=IPSUPER_WAIT_MS)
             except PageTimeout:
-                tasks = page.evaluate(r"() => document.body.innerText.match(/(\d+)\s*tasks,?\s*(\d+)\s*running/i)?.slice(1).map(Number)") or [0, 0]
-                state = f"{tasks[0]} 项中 {tasks[1]} 项未返回" if tasks[0] else "页面还没开始查询"
-                codes = "接口返回 " + "、".join(f"{code}×{n}" for code, n in sorted(answers.items())) if answers else "接口没有响应"
-                raise Unreadable(f"IPSuper 网页 {IPSUPER_WAIT_MS // 1000} 秒内没有显示结果：{state}，{codes}，打开网页用了 {opened} 秒") from None
+                # Results that came too late to settle are still results: read them, and count the rest as pending.
+                if not page.evaluate("() => window.egressFirstResult !== undefined"):
+                    tasks = page.evaluate(r"() => document.body.innerText.match(/(\d+)\s*tasks,?\s*(\d+)\s*running/i)?.slice(1).map(Number)") or [0, 0]
+                    state = f"{tasks[0]} 项中 {tasks[1]} 项未返回" if tasks[0] else "页面还没开始查询"
+                    codes = "接口返回 " + "、".join(f"{code}×{n}" for code, n in sorted(answers.items())) if answers else "接口没有响应"
+                    raise Unreadable(f"IPSuper 网页 {IPSUPER_WAIT_MS // 1000} 秒内没有显示结果：{state}，{codes}，打开网页用了 {opened} 秒") from None
             return page.locator(".attributes-grid").filter(has_text="公司类型").first.evaluate(r"""grid => {
               const headers = [...grid.querySelectorAll(':scope > .grid-header')].slice(1).map(n=>n.innerText.trim());
               const rows = {};
