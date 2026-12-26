@@ -19,7 +19,7 @@ function mark(link) {
   link.setAttribute('aria-current', 'location');
   current = link;
   // Phones scroll the links sideways: keep the current one in sight.
-  list.scrollTo({ left: link.offsetLeft - (list.clientWidth - link.offsetWidth) / 2 });
+  list.scrollTo({ left: link.offsetLeft - list.offsetLeft - (list.clientWidth - link.offsetWidth) / 2 });
 }
 
 function update() {
