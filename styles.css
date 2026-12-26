@@ -211,6 +211,8 @@ button[data-done]::after { content: " · " attr(data-done); font-weight: 400; }
 .hero-left { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
 .hero-right { min-width: 0; }
 h1 { font-size: 24px; line-height: 1.3; font-weight: 700; }
+/* a title too long for one line breaks between its two halves */
+h1 span { display: inline-block; }
 .score-row { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--gap); align-items: start; }
 /* score ring: the value arc runs from a deep to a bright shade of the grade colour (conic gradient masked to the ring, round caps), a fixed tick at the base 92 */
 @property --p { syntax: "<number>"; inherits: true; initial-value: 0; }
@@ -276,8 +278,12 @@ main a.asn { color: var(--text); font-weight: 650; text-decoration: underline do
 .pill-muted { color: var(--pill-neutral-ink); background: var(--pill-neutral-bg); }
 .ipv { font-family: var(--mono); font-size: 13px; }
 
-/* two columns of exits under each group's title; a long IPv6 address drops to its own line */
-.egress-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--gap); }
+/* exits under each group's title: two columns where half the width holds a whole IPv6 address and its flag, one below that.
+   An address that does not fit beside its name drops to its own line */
+#egress { container-type: inline-size; }
+.egress-list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--gap); }
+@container (min-width: 670px) { .egress-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.egress-list .ipv[data-ip*=":"] { font-size: 12px; }
 .egress-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 10px; min-height: 40px; padding: 0 2px; border-top: 1px solid var(--rule); font-size: 13px; min-width: 0; }
 .egress-list li.is-target .ipv::before { content: "●"; color: var(--accent); font-size: 9px; margin-right: 7px; vertical-align: 1px; }
 .eg-name { color: var(--muted); white-space: nowrap; }
@@ -793,7 +799,6 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1
   .uses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .src-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .cats { columns: auto; }
-  .egress-list { grid-template-columns: minmax(0, 1fr); }
   .section-bar { gap: 12px; padding: 0 0 0 16px; }
   .bar-top .ipv { display: none; }
   /* a source per two lines: its name and place, then its network and labels */
