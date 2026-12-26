@@ -75,7 +75,7 @@ export function planRows(rows, { currency, fx, withMerchant = true, named = 0 })
       <td class="num spec" data-label="CPU">${Number.isFinite(plan.vcpu) ? `${plan.vcpu} 核` : '—'}</td>
       <td class="num spec" data-label="内存">${ram(plan.ramMB)}</td>
       <td class="num spec" data-label="硬盘">${Number.isFinite(plan.diskGB) ? `${plan.diskGB} GB${plan.disk ? ` <span class="sub-inline">${esc(plan.disk)}</span>` : ''}` : '—'}</td>
-      <td class="num spec" data-label="流量">${traffic(plan.trafficGB)}</td>
+      <td class="num spec" data-label="流量 / 月">${traffic(plan.trafficGB)}</td>
       <td class="num spec" data-label="端口">${port(plan.portMbps)}</td>
       <td class="num price"><strong>${plan.free ? '免费' : money(value, currency)}</strong><div class="sub"><span>${esc(listPrice(plan))}</span>${plan.source ? link(plan.source, '官网') : ''}</div></td>
     </tr>`;
@@ -89,9 +89,9 @@ function places(m) {
   const names = [...new Set((m.locations || []).map(loc => loc.cc).filter(cc => /^[A-Z]{2}$/.test(cc || '')))].map(placeName);
   return names.length > 4 ? `${names.slice(0, 4).join('、')}等 ${names.length} 地` : names.join('、');
 }
-/** Lowest monthly price among the merchant's paid plans. */
+/** Lowest monthly price among the merchant's paid plans, leaving out the ones seen out of stock. */
 function lowest(m, currency, fx) {
-  const prices = m.plans.filter(plan => !plan.free).map(plan => convert(monthly(plan), plan.price.currency, currency, fx)).filter(Number.isFinite);
+  const prices = m.plans.filter(plan => !plan.free && plan.stock !== false).map(plan => convert(monthly(plan), plan.price.currency, currency, fx)).filter(Number.isFinite);
   return prices.length ? money(Math.min(...prices), currency) : '';
 }
 
@@ -127,7 +127,7 @@ export function merchantDialog(m, { currency, fx, visitor }) {
   ].map(([name, value]) => [name, value || unknown('—')]);
   const locations = (m.locations || []).map(loc => `<li><span>${esc([loc.city, loc.cc].filter(Boolean).join(' · ') || '未标城市')}${loc.dc ? ` <span class="sub-inline">${esc(loc.dc)}</span>` : ''}</span><span>${loc.routes ? Object.values(loc.routes).map(routePill).join(' ') : '<span class="faint">未宣称</span>'}${loc.source ? ` ${link(loc.source, '出处')}` : ''}</span></li>`).join('');
   const plans = m.plans.length
-    ? `<div class="table-wrap"><table class="vps-table compact stack plans plans-own"><thead><tr><th>方案</th><th class="num">CPU</th><th class="num">内存</th><th class="num">硬盘</th><th class="num">流量</th><th class="num">端口</th><th class="num">月价</th></tr></thead><tbody>${planRows(m.plans.map(plan => ({ plan, merchant: m })), { currency, fx, withMerchant: false })}</tbody></table></div>`
+    ? `<div class="table-wrap"><table class="vps-table compact stack plans plans-own"><thead><tr><th>方案</th><th class="num">CPU</th><th class="num">内存</th><th class="num">硬盘</th><th class="num">流量 / 月</th><th class="num">端口</th><th class="num">月价</th></tr></thead><tbody>${planRows(m.plans.map(plan => ({ plan, merchant: m })), { currency, fx, withMerchant: false })}</tbody></table></div>`
     : '';
   const notes = (m.notes || []).map(note => `<li>${esc(note)}</li>`).join('');
   const incidents = (m.incidents || []).map(item => `<li><span class="sub-inline">${esc(item.date)}</span> ${esc(item.text)} ${link(item.url, '原帖')}</li>`).join('');
@@ -195,7 +195,7 @@ export function benchRows(items, merchantName) {
     <td class="num" data-label="内存">${formatMiB(item.ramMiB)}</td>
     <td class="num" data-label="Geekbench 单 / 多">${item.geekbench ? `${esc(item.geekbench.single ?? '—')} / ${esc(item.geekbench.multi ?? '—')}<div class="sub">GB${esc(item.geekbench.version)}</div>` : '—'}</td>
     <td class="num" data-label="4K 随机读写">${item.fio4k ? `${formatIops(item.fio4k.iops)} IOPS<div class="sub">${formatKBps(item.fio4k.kbps)}</div>` : '—'}</td>
-    <td class="num" data-label="iperf 发 / 收">${item.iperf ? `<span>${formatMbps(item.iperf.send)} /</span> <span>${formatMbps(item.iperf.recv)}</span>` : '—'}</td>
+    <td class="num" data-label="iperf 发 / 收（中位数）">${item.iperf ? `<span>${formatMbps(item.iperf.send)} /</span> <span>${formatMbps(item.iperf.recv)}</span>` : '—'}</td>
     <td data-label="网络">${esc(item.network?.isp || '—')}<div class="sub">${esc(item.network?.country || '')}</div></td>
   </tr>`).join('');
 }
@@ -267,7 +267,7 @@ export function routeResultRows(results) {
     <td class="r-carrier">${esc(CARRIERS[item.carrier] || '未识别')}</td>
     <td class="r-route">${item.code ? routePill(item.code) : unknown('无法判断')}</td>
     <td data-label="可信度">${esc(CONFIDENCE_LABELS[item.confidence] || '—')}</td>
-    <td class="r-path" data-label="AS 路径"><span class="mono">${esc((item.asPath || []).join(' → ') || '—')}</span></td>
+    <td class="r-path" data-label="AS 路径（境外 → 国内）"><span class="mono">${esc((item.asPath || []).join(' → ') || '—')}</span></td>
     <td class="num" data-label="应答跳数">${Number.isFinite(item.hopCount) ? item.hopCount : '—'}</td>
   </tr>${item.notes?.length ? `<tr class="note-row"><td colspan="6">${esc(item.notes.join('；'))}</td></tr>` : ''}`).join('');
 }

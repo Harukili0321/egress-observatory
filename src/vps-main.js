@@ -340,7 +340,7 @@ async function openResult(id) {
   let body;
   if (record.kind === 'route') {
     const results = record.data?.results || [];
-    body = `${view.recordMeta(meta, merchantName)}<p class="sub">工具：${esc(record.data?.tool || '未标')}</p><div class="table-wrap"><table class="vps-table stack routes"><thead><tr><th>城市</th><th>运营商</th><th>线路</th><th>可信度</th><th>AS 路径</th><th class="num">跳数</th></tr></thead><tbody>${view.routeResultRows(results)}</tbody></table></div>`;
+    body = `${view.recordMeta(meta, merchantName)}<p class="sub">工具：${esc(record.data?.tool || '未标')}</p><div class="table-wrap"><table class="vps-table stack routes"><thead><tr><th>城市</th><th>运营商</th><th>线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">跳数</th></tr></thead><tbody>${view.routeResultRows(results)}</tbody></table></div>`;
   } else {
     body = view.benchDetail(record.data || {}, { meta, comparisons: comparisonsFor(record.data || {}, record.id), merchantName });
   }
