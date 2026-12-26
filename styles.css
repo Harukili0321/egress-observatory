@@ -282,10 +282,11 @@ main a.asn { color: var(--text); font-weight: 650; text-decoration: underline do
    An address that does not fit beside its name drops to its own line */
 #egress { container-type: inline-size; }
 .egress-list { display: grid; grid-template-columns: minmax(0, 1fr); column-gap: var(--gap); }
-@container (min-width: 670px) { .egress-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 664px) { .egress-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .egress-list .ipv[data-ip*=":"] { font-size: 12px; }
 .egress-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 10px; min-height: 40px; padding: 0 2px; border-top: 1px solid var(--rule); font-size: 13px; min-width: 0; }
-.egress-list li.is-target .ipv::before { content: "●"; color: var(--accent); font-size: 9px; margin-right: 7px; vertical-align: 1px; }
+/* the dot marks the exits that show the checked address; it follows the name, so the address keeps the whole width */
+.egress-list li.is-target .eg-name::after { content: "●"; color: var(--accent); font-size: 9px; margin-left: 7px; vertical-align: 1px; }
 .eg-name { color: var(--muted); white-space: nowrap; }
 .eg-ip { background: none; box-shadow: none; padding: 0 4px; text-align: right; overflow-wrap: anywhere; min-width: 0; border-width: 0; }
 .eg-ip:hover { background: none; }
@@ -293,7 +294,7 @@ main a.asn { color: var(--text); font-weight: 650; text-decoration: underline do
 .egress-list li.eg-group { grid-column: 1 / -1; min-height: 28px; padding-top: 6px; border-top: 0; font-size: 11px; font-weight: 650; letter-spacing: .04em; color: var(--faint); }
 .eg-name[data-tip] { cursor: help; }
 .eg-val { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; margin-left: auto; }
-.eg-val .flag { flex: none; }
+.eg-val .flag { flex: none; margin-right: 2px; }
 .eg-prefix { font-family: var(--mono); font-size: 13px; color: var(--text-2); cursor: help; }
 .eg-note { margin-top: 8px; display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text-2); }
 .eg-note.warn { color: var(--warn); }
