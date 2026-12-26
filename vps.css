@@ -317,6 +317,7 @@
 .compare thead td { width: 76px; }
 .compare thead td, .compare th[scope="row"] { position: sticky; left: 0; z-index: 1; background: var(--surface); }
 .compare th[scope="col"] { width: 170px; font-size: 14px; font-weight: 650; color: var(--text); white-space: normal; }
+.compare .nb-sub { white-space: normal; overflow-wrap: anywhere; }
 .compare td.best { font-weight: 650; color: var(--good); background: linear-gradient(var(--s-good), var(--s-good)) left 12px / 2px 16px no-repeat; }
 .compare .strip { margin-top: 6px; }
 
