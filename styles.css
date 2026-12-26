@@ -546,6 +546,22 @@ main a.src-off, main a.src-none { background: transparent; border-style: dashed;
 .cover ul { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 /* the extension and key panel keeps to the same column */
 :root[data-phase="idle"] #type-results { width: 100%; max-width: 960px; margin-inline: auto; }
+@media (max-width: 620px) {
+  :root[data-phase="idle"] .hero { padding: 20px 0 8px; }
+  :root[data-phase="idle"] h1 { font-size: 23px; }
+  :root[data-phase="idle"] .query { margin-top: 20px; }
+  :root[data-phase="idle"] #egress-block { margin-top: 28px; }
+  /* on a phone the exits are rows again: name on the left, address on the right */
+  :root[data-phase="idle"] .egress-list { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 4px 0 8px; }
+  :root[data-phase="idle"] .egress-list li { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
+  :root[data-phase="idle"] .egress-list .eg-name { font-size: 13px; }
+  :root[data-phase="idle"] .egress-list .eg-val { min-height: 40px; justify-content: flex-end; }
+  :root[data-phase="idle"] .egress-list .eg-ip { min-height: 40px; text-align: right; }
+  :root[data-phase="idle"] .egress-list .ipv { font-size: 15px; }
+  .covers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 0; margin-top: 28px; padding-top: 24px; }
+  .cover { padding: 0 0 0 16px; }
+  .cover:nth-child(odd) { padding: 0 12px 0 0; border-left: 0; }
+}
 
 /* before the first result */
 body:not(.has-result) #checks:not(:empty), body:not(.has-result) #uses:not(:empty) { opacity: .35; }
@@ -721,20 +737,6 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1
   .uses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .src-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .breakdown { grid-template-columns: minmax(0, 1fr); }
-  :root[data-phase="idle"] .hero { padding: 20px 0 8px; }
-  :root[data-phase="idle"] h1 { font-size: 23px; }
-  :root[data-phase="idle"] .query { margin-top: 20px; }
-  :root[data-phase="idle"] #egress-block { margin-top: 28px; }
-  /* on a phone the exits are rows again: name on the left, address on the right */
-  :root[data-phase="idle"] .egress-list { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 4px 0 8px; }
-  :root[data-phase="idle"] .egress-list li { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
-  :root[data-phase="idle"] .egress-list .eg-name { font-size: 13px; }
-  :root[data-phase="idle"] .egress-list .eg-val { min-height: 40px; justify-content: flex-end; }
-  :root[data-phase="idle"] .egress-list .eg-ip { min-height: 40px; text-align: right; }
-  :root[data-phase="idle"] .egress-list .ipv { font-size: 15px; }
-  .covers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 0; margin-top: 28px; padding-top: 24px; }
-  .cover { padding: 0 0 0 16px; }
-  .cover:nth-child(odd) { padding: 0 12px 0 0; border-left: 0; }
 }
 @media (max-width: 400px) { .tiles, .captcha { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
