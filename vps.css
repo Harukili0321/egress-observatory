@@ -126,7 +126,7 @@
   .price .sub { flex-wrap: wrap; }
   .plans .sub-inline { display: block; }
   .bench th.num, .bench td:nth-child(7) { white-space: normal; }
-  .bench td:nth-child(7) span { white-space: nowrap; }
+  .bench :is(th, td:nth-child(7)) span { white-space: nowrap; }
 }
 /* Phones: each row becomes a block, its names on top and its figures in columns under their labels, the same columns in every row */
 @media (max-width: 760px) {
