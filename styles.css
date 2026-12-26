@@ -591,6 +591,9 @@ body:not(.has-result) #checks:not(:empty), body:not(.has-result) #uses:not(:empt
 .ut.ut-conflict { background-color: var(--pill-negative-bg); color: var(--pill-negative-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 50%, transparent); }
 .ut.ut-conflict::after { content: "!"; display: inline-grid; place-items: center; width: 13px; height: 13px; margin-left: 5px; border-radius: 50%; font-size: 10px; font-weight: 800; line-height: 1; color: var(--surface); background: var(--bad); vertical-align: 1px; }
 .tag2:hover::before { border-color: color-mix(in srgb, var(--c1) 70%, transparent); }
+/* the ring follows the chip that is drawn, not its taller hit box, which touches the rows above and below */
+.tag2:focus-visible { outline: none; }
+.tag2:focus-visible::before { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tile-value .tag2 { font-size: 14px; line-height: 24px; margin-block: -10px; }
 .tile-value .tag2::before { inset: 10px 0; }
 .mini[data-tip] { cursor: help; }
@@ -720,6 +723,8 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1
   .tiles { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
   .tile { display: flex; align-items: center; gap: 12px; min-height: var(--hit); padding: 8px 12px; border: 0; border-top: 1px solid var(--rule); border-radius: 0; }
   .tile:first-child { border-top: 0; }
+  /* the rows touch and the list clips its corners, so the focus ring goes inside the row */
+  .tile:focus-visible { outline-offset: -2px; }
   .tile-head { flex: none; }
   .tile-value { flex: 1; justify-content: flex-end; margin: 0; font-size: 14px; text-align: right; }
   .tile-value small { justify-content: flex-end; }
@@ -732,6 +737,7 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1
   .section-bar { gap: 12px; padding: 0 0 0 16px; }
   .bar-top .ipv { display: none; }
   /* a source per two lines: its name and place, then its network and labels */
+  #geo { overflow: visible; }
   .geo-table, .geo-table tbody { display: block; }
   .geo-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .geo-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
