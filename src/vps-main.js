@@ -139,10 +139,10 @@ function renderPlans() {
 function renderStats() {
   const stats = state.board;
   const sum = (data, keys) => Object.values(data).reduce((total, item) => total + keys.reduce((n, key) => n + (item[key] || 0), 0), 0);
-  const cell = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+  const cell = (label, value, of = '') => `<div><dt>${esc(label)}</dt><dd>${esc(value)}${of ? `<small>/${esc(of)}</small>` : ''}</dd></div>`;
   const cells = stats && !stats.failed ? [
     cell('节点', stats.nodes), cell('商家', stats.merchants),
-    stats.measured ? cell('可达', `${stats.up}/${stats.measured}`) : '', stats.last ? cell('最近巡检', view.beijingTime(stats.last).slice(5)) : '',
+    stats.measured ? cell('可达', stats.up, stats.measured) : '', stats.last ? cell('最近巡检', view.beijingTime(stats.last).slice(5)) : '',
   ] : [];
   // Counts that were not read are left out, never shown as 0.
   if (state.counts) cells.push(cell('跑分与线路', sum(state.counts, ['yabs', 'route'])));

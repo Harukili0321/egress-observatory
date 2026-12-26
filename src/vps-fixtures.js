@@ -250,5 +250,8 @@ export function install() {
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => showBanner(scenario), { once: true });
   else showBanner(scenario);
-  return { scenario };
+  return {
+    scenario,
+    flag: code => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 15"><rect width="20" height="15" fill="#3a3f4b"/><text x="10" y="11" font-size="8" font-family="sans-serif" text-anchor="middle" fill="#fff">${code}</text></svg>`)}`,
+  };
 }

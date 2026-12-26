@@ -214,6 +214,8 @@ python local_server.py
 
 VPS 测评页：跑分只保存 YABS 的白名单字段（不含 IP）；回程的跳点地址只在浏览器里处理，线路报告只含运营商、城市、线路代码、可信度和 AS 号；评价不收集联系方式。提交来源只以加盐哈希保存，用于限流和处理滥用，不保存提交者 IP。节点榜只测商家公开的测试 IP，“现在测一次”由你的浏览器直接请求 Globalping；去程和 Ping 会把你填写的 VPS 地址发给 Globalping，测量结果在 Globalping 公开保存，最长约 6 个月；汇率由浏览器直接读取 Frankfurter；社区动态由后端读取四个固定的公开 RSS，只保留标题、链接和时间。
 
+两个页面的国旗图片由浏览器直接从 flagcdn.com 读取，请求不带来源页。
+
 ## 参与开发
 
 任务统一放在 [Issues](https://github.com/Harukili0321/egress-observatory/issues)，通过 PR 合入，`master` 受保护。反馈问题或提议新数据源时请[选择对应模板](https://github.com/Harukili0321/egress-observatory/issues/new/choose)，并注意不要公开真实 IP。
