@@ -231,7 +231,7 @@
 .l-warn { color: var(--warn); } .l-bad { color: var(--bad); }
 .strip { display: block; width: 100%; height: 22px; cursor: crosshair; }
 .s-good, .t-good { fill: var(--s-good); } .s-warn, .t-warn { fill: var(--s-warn); } .s-bad, .t-bad { fill: var(--s-bad); } .t-none { fill: var(--active); }
-.t-good, .t-warn, .t-bad { fill-opacity: .16; }
+.t-good { fill-opacity: .16; } .t-warn, .t-bad { fill-opacity: .32; }
 .nb-tags { display: flex; flex-wrap: wrap; gap: 3px; }
 .nb-tags .pill { font-size: 11px; padding: 0 7px; }
 .nb-risk { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
