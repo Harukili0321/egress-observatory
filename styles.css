@@ -545,8 +545,8 @@ main a.src-off, main a.src-none { background: transparent; border-style: dashed;
 .cover svg { display: block; width: 24px; height: 24px; margin-left: -2px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .cover h2 { margin: 12px 0 6px; font-size: 14px; font-weight: 650; }
 .cover ul { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
-/* the extension and key panel keeps to the same column */
-:root[data-phase="idle"] #type-results { width: 100%; max-width: 960px; margin-inline: auto; }
+/* the extension and key panel and the footer keep to the same column */
+:root[data-phase="idle"] :is(#type-results, .footer) { width: 100%; max-width: 960px; margin-inline: auto; }
 @media (max-width: 620px) {
   :root[data-phase="idle"] .hero { padding: 20px 0 8px; }
   :root[data-phase="idle"] h1 { font-size: 23px; }
