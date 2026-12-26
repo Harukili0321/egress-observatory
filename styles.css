@@ -179,7 +179,7 @@ main p a, .footer p a { min-width: 0; padding-inline: 12px; margin-inline: -12px
 .bar-links a[aria-current] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
 .bar-links .bar-narrow { display: none; }
 :root:has(#live-section[hidden]) .bar-links a[href="#live-section"] { display: none; }
-#main, .block, .section-title, #live-section, .card { scroll-margin-top: calc(var(--topbar) + 16px); }
+#main, .block, .section-title, #live-section, .card { scroll-margin-top: 16px; }
 
 .wrap { margin: 0 var(--sheet-inset) var(--sheet-inset); min-height: calc(100vh - var(--topbar) - var(--sheet-inset)); padding: var(--pad); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sheet); display: grid; grid-template-columns: minmax(0, 1376px); justify-content: center; align-content: start; gap: var(--gap); }
 .wrap > * { min-width: 0; }
@@ -507,11 +507,11 @@ main a.src:hover, main a.src:focus-visible { background-color: var(--raised); te
 .src-warn .src-tag { color: var(--pill-warning-ink); background: var(--pill-warning-bg); }
 .src-bad .src-tag { color: var(--pill-negative-ink); background: var(--pill-negative-bg); }
 .src-ms { flex: none; margin-left: auto; color: var(--muted); font-size: 11px; }
-/* blacklists and range lists: one line a card, the name left and the answer right; the edge carries the verdict */
+/* blacklists and range lists: one line a card, the name left and the answer right, or two lines where both do not fit; the edge carries the verdict */
 .src-dense { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-main .src-dense a.src { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; }
-.src-dense .src-head { flex: none; max-width: calc(100% - 44px); }
-.src-dense .src-val { flex: 1; min-width: 0; text-align: right; }
+main .src-dense a.src { flex-flow: row wrap; place-content: center space-between; align-items: center; gap: 0 8px; padding: 4px 12px; }
+.src-dense :is(.src-head, .src-val) { flex: none; max-width: 100%; }
+.src-dense .src-val { white-space: normal; overflow-wrap: anywhere; }
 .src-dense .ico, .src-dense .go { display: none; }
 /* No answer (unavailable, not configured, skipped): an empty slot, still a link to the source. */
 main a.src-off, main a.src-none { background: transparent; border-style: dashed; border-left-style: dashed; }

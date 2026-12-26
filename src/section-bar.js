@@ -24,8 +24,11 @@ function mark(link) {
 
 function update() {
   queued = false;
-  // The development banner of ?mock=1 also sticks to the top; the bar goes under it, and sections stop below both.
-  bar.style.top = document.documentElement.style.scrollPaddingTop = `${document.querySelector('.mock-banner')?.offsetHeight || 0}px`;
+  // The development banner of ?mock=1 also sticks to the top; the bar goes under it, and whatever is scrolled to, a
+  // section or the control that Tab reaches, stops below both.
+  const banner = `${document.querySelector('.mock-banner')?.offsetHeight || 0}px`;
+  bar.style.top = banner;
+  document.documentElement.style.scrollPaddingTop = `calc(${banner} + var(--topbar))`;
   const on = document.body.classList.contains('has-result') && score.getBoundingClientRect().bottom < 0;
   bar.classList.toggle('on', on);
   bar.inert = !on;
