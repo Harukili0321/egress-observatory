@@ -16,11 +16,12 @@
 .vps-stats dt { font-size: 12px; color: var(--muted); }
 .vps-stats dd { font-size: 15px; font-weight: 650; }
 
-/* Tabs */
-.vps-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px; overflow: auto hidden; scrollbar-width: none; }
-.vps-tabs a { display: inline-flex; align-items: center; min-height: var(--hit); padding: 0 14px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: var(--fs-body); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+/* Tabs. The row cuts off what sticks out of it, so it reaches 12px into the space above to hold the links' whole 44px box */
+.vps-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: -12px 0 4px; overflow: auto hidden; scrollbar-width: none; }
+.vps-tabs a { display: inline-flex; align-items: center; min-height: var(--hit); padding: 0 14px; color: var(--muted); text-decoration: none; font-weight: 600; font-size: var(--fs-body); border-bottom: 2px solid transparent; margin-block: 0 -1px; white-space: nowrap; }
 .vps-tabs a:hover { color: var(--text); }
 .vps-tabs a[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
+.vps-tabs a:focus-visible { outline-offset: -2px; }
 .vps-panel { padding-top: 8px; min-width: 0; }
 
 /* The tab row repeats the links of the top bar, so a bar too narrow for them drops them instead of breaking them in two */
@@ -130,6 +131,7 @@
 }
 /* Phones: each row becomes a block, its names on top and its figures in columns under their labels, the same columns in every row */
 @media (max-width: 760px) {
+  .table-wrap:has(> .stack) { overflow: visible; }
   .vps-table.stack, .vps-table.stack tbody { display: block; }
   .vps-table.stack thead { display: none; }
   .vps-table.stack tr { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 6px 0; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--border); }
