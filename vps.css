@@ -155,7 +155,7 @@
 .nb-chips { display: flex; flex-wrap: wrap; gap: 0 4px; }
 .nb-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .nb-tools #nb-toggles { margin-right: auto; }
-.nb-chip { min-width: 0; padding: 0 10px; font-size: 13px; color: var(--text-2); border-width: 7px 0; border-radius: var(--radius-pill); box-shadow: none; background-color: transparent; }
+.nb-chip { min-width: 0; padding: 0 10px; font-size: 13px; color: var(--text-2); border-width: 7px 0; border-radius: calc(var(--hit) / 2 - 7px) / calc(var(--hit) / 2); box-shadow: none; background-color: transparent; }
 .nb-chip span { margin-left: 5px; font-size: 11px; color: var(--muted); }
 .nb-chip .flag { vertical-align: -3px; margin-right: 6px; }
 .nb-chip[aria-pressed="true"] { background-color: var(--primary); color: var(--primary-ink); }
