@@ -222,8 +222,11 @@
 /* Reviews and feeds */
 .stars, .star { display: inline-block; flex: none; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m8 1.6 1.95 4.1 4.5.58-3.3 3.12.84 4.46L8 11.68l-3.99 2.18.84-4.46-3.3-3.12 4.5-.58z'/%3E%3C/svg%3E") 0 0 / auto 100% repeat-x; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m8 1.6 1.95 4.1 4.5.58-3.3 3.12.84 4.46L8 11.68l-3.99 2.18.84-4.46-3.3-3.12 4.5-.58z'/%3E%3C/svg%3E") 0 0 / auto 100% repeat-x; }
 .stars { width: 80px; height: 16px; background: linear-gradient(90deg, var(--s-warn) calc(var(--n) * 20%), var(--control) 0); vertical-align: -3px; }
-.two-col.reviews { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 16px 40px; align-items: start; }
-.reviews .sec-head { margin: 8px 0 4px; }
+/* Reviews with the posts under them on the left, the form and the other sites on the right */
+.two-col.reviews { grid-template: "list side" auto "feed side" 1fr / minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 40px; align-items: start; }
+.rv-side { grid-area: side; }
+.rv-feed { grid-area: feed; }
+.reviews > :first-child .sec-head { margin: 8px 0 4px; }
 .reviews .sec-head .status { flex: 1 1 0; min-width: 0; min-height: 0; margin: 0; }
 .rv-top { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .rv-top button { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--border); font-size: 12px; color: var(--muted); }
@@ -269,8 +272,8 @@
 .feed-src, .feed-time { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .feed-list .linkish { padding: 0 7px; border-radius: var(--radius-pill); background: var(--active); line-height: 20px; }
 .feed-list .linkish:hover { color: var(--accent); text-decoration: none; }
-.site-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.vps .site-list a { display: grid; gap: 2px; height: 100%; margin: 0; padding: 12px 16px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius-card); color: var(--text); }
+.site-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(180px, 40%)), 1fr)); gap: 12px; }
+.vps .site-list a { display: grid; align-content: start; gap: 2px; height: 100%; margin: 0; padding: 12px 16px; text-align: left; border: 1px solid var(--border); border-radius: var(--radius-card); color: var(--text); }
 .vps .site-list a:hover { text-decoration: none; border-color: var(--accent); }
 .site-list strong { font-size: 13px; font-weight: 650; }
 .site-list span { font-size: 12px; color: var(--muted); }
@@ -281,7 +284,11 @@
   .trace-form .fields { grid-template-columns: 228px repeat(3, minmax(0, 1fr)) auto; }
   .trace-form .wide { grid-column: auto; }
   .route-ref { gap: 0 24px; }
-  .site-list { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(230px, 40%)), 1fr)); }
+  .two-col.reviews { grid-template-areas: none; grid-template-rows: none; }
+  .rv-side { display: contents; }
+  .rv-side .vps-card { margin-top: 16px; }
+  .rv-feed, .rv-sites { grid-area: auto; }
+  .rv-sites { order: 1; }
 }
 @media (max-width: 760px) {
   .vps-card, .yabs-out:not(:empty), .result-detail:not([hidden]) { padding: 14px 16px 12px; }

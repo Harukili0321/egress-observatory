@@ -29,6 +29,9 @@ const REPORT_URL = [
   /^https:\/\/harukili0321\.github\.io\/egress-observatory\/vps\.html#r=[abcdefghjkmnpqrstuvwxyz23456789]{10}$/,
 ];
 
+/** Community posts listed at a time; the backend returns up to a few hundred. */
+const FEED_PAGE = 20;
+
 const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 
@@ -53,7 +56,7 @@ const state = {
   trace: null,
   gp: { controller: null, seq: 0, unblock: null },
   reviews: { seq: 0, loaded: false },
-  feeds: { data: null, seq: 0, sources: new Set(['let', 'nodeseek', 'v2ex', 'meowvps']) },
+  feeds: { data: null, seq: 0, shown: FEED_PAGE, sources: new Set(['let', 'nodeseek', 'v2ex', 'meowvps']) },
   dialog: { id: null, seq: 0 },
   turnstile: { widget: null, token: null },
 };
@@ -639,7 +642,8 @@ function renderFeeds() {
   if (!data) return;
   const onlyMatched = $('feed-match').checked;
   const items = (data.items || []).filter(item => state.feeds.sources.has(item.source) && (!onlyMatched || matchMerchants(item.title).length));
-  $('feed-list').innerHTML = view.feedItems(items.slice(0, 120), matchMerchants);
+  $('feed-list').innerHTML = view.feedItems(items.slice(0, state.feeds.shown), matchMerchants);
+  $('feed-more').hidden = items.length <= state.feeds.shown;
   const failures = Object.entries(data.sources || {}).filter(([, info]) => !info.ok && !info.stale).map(([source]) => view.feedSourceNames[source] || source);
   const stale = Object.entries(data.sources || {}).filter(([, info]) => info.stale).map(([source]) => view.feedSourceNames[source] || source);
   $('feed-status').textContent = [`${items.length} 条`, failures.length ? `读取失败：${failures.join('、')}` : '', stale.length ? `使用缓存：${stale.join('、')}` : ''].filter(Boolean).join(' · ');
@@ -790,7 +794,7 @@ function wire() {
     const pick = event.target.closest('[data-review-pick]');
     if (pick) { $('rv-merchant').value = pick.dataset.reviewPick; loadReviews(); return; }
     const source = event.target.closest('[data-source]');
-    if (source) { const set = state.feeds.sources; set.has(source.dataset.source) ? set.delete(source.dataset.source) : set.add(source.dataset.source); renderFeeds(); }
+    if (source) { const set = state.feeds.sources; set.has(source.dataset.source) ? set.delete(source.dataset.source) : set.add(source.dataset.source); state.feeds.shown = FEED_PAGE; renderFeeds(); }
   });
   $('merchant-dialog').addEventListener('close', closeMerchant);
   $('merchant-dialog').addEventListener('click', event => { if (event.target === $('merchant-dialog')) $('merchant-dialog').close(); });
@@ -817,7 +821,8 @@ function wire() {
   $('rv-merchant').addEventListener('input', () => { if ($('rv-merchant').value) $('rvf-merchant').value = $('rv-merchant').value; loadReviews(); });
   $('rv-form').addEventListener('submit', submitReview);
   $('rvf-body').addEventListener('input', updateCount);
-  $('feed-match').addEventListener('input', renderFeeds);
+  $('feed-match').addEventListener('input', () => { state.feeds.shown = FEED_PAGE; renderFeeds(); });
+  $('feed-more').addEventListener('click', () => { state.feeds.shown += FEED_PAGE; renderFeeds(); });
   window.addEventListener('hashchange', route);
 }
 

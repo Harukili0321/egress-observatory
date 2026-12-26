@@ -190,7 +190,7 @@ export function benchRows(items, merchantName) {
   if (!items.length) return '<tr><td colspan="8" class="empty">还没有跑分。</td></tr>';
   return items.map(item => `<tr>
     <td class="b-date"><a href="#r=${esc(item.id)}">${esc(dateOnly(item.created))}</a></td>
-    <td class="b-who">${item.merchant ? `<strong>${esc(merchantName(item.merchant))}</strong>` : unknown('未标')}<div class="sub">${esc([item.location, item.plan].filter(Boolean).join(' · ') || '—')}</div></td>
+    <td class="b-who">${item.merchant ? `<strong>${esc(merchantName(item.merchant))}</strong>` : unknown('未标')}<div class="sub">${esc([item.location, item.plan].filter(Boolean).join(' · '))}</div></td>
     <td>${esc(item.cpu?.model ? chip(item.cpu.model) : '—')}<div class="sub">${esc([item.cpu?.cores ? `${item.cpu.cores} 核` : '', item.vm].filter(Boolean).join(' · '))}</div></td>
     <td class="num" data-label="内存">${formatMiB(item.ramMiB)}</td>
     <td class="num" data-label="Geekbench 单 / 多">${item.geekbench ? `${esc(item.geekbench.single ?? '—')} / ${esc(item.geekbench.multi ?? '—')}<div class="sub">GB${esc(item.geekbench.version)}</div>` : '—'}</td>
@@ -202,10 +202,10 @@ export function benchRows(items, merchantName) {
 
 const yesNo = value => (value === true ? '是' : value === false ? '否' : '未知');
 /** One headline number of a YABS run, with how it stands against the recent runs here. */
-function figure(label, value, result, unavailable) {
+function figure(label, value, result, reason) {
   let note = '';
-  // No recent results to compare with (still reading, read failed, backend missing): the reason is given once below, not "0 samples".
-  if (!unavailable) {
+  // Nothing to compare with: the reason is given once under the figures.
+  if (!reason) {
     const pct = Number.isFinite(result?.ratio) ? Math.round((result.ratio - 1) * 100) : null;
     note = pct === null ? '满 5 份同类跑分后显示对比' : pct === 0 ? `与本站近期中位数持平（${result.n} 份）`
       : `比本站近期中位数<b class="${pct > 0 ? 'v-great' : 'v-warn'}">${pct > 0 ? '高' : '低'} ${Math.abs(pct)}%</b>（${result.n} 份）`;
@@ -225,16 +225,18 @@ export function benchDetail(data, { meta = {}, comparisons = {}, merchantName = 
   const [gb, ...older] = [...(data.geekbench || [])].sort((a, b) => (b.version || 0) - (a.version || 0));
   const fio = data.fio || []; const iperf = data.iperf || [];
   const fio4k = fio.find(item => String(item.bs).toLowerCase() === '4k');
-  const { unavailable } = comparisons;
+  // Still reading, read failed, backend missing, or too few runs for any of the figures.
+  const compared = [comparisons.single, comparisons.multi, comparisons.iops4k].some(item => Number.isFinite(item?.ratio));
+  const reason = comparisons.unavailable || (compared ? '' : '满 5 份同类跑分后显示与本站近期中位数的对比。');
   const figures = [
-    gb ? figure(`Geekbench ${esc(gb.version ?? '?')} 单核`, esc(gb.single ?? '—'), comparisons.single, unavailable) : '',
-    gb ? figure(`Geekbench ${esc(gb.version ?? '?')} 多核`, esc(gb.multi ?? '—'), comparisons.multi, unavailable) : '',
-    fio4k ? figure('4K 随机读写合计', `${formatIops(fio4k.total.iops)} <small>IOPS</small>`, comparisons.iops4k, unavailable) : '',
+    gb ? figure(`Geekbench ${esc(gb.version ?? '?')} 单核`, esc(gb.single ?? '—'), comparisons.single, reason) : '',
+    gb ? figure(`Geekbench ${esc(gb.version ?? '?')} 多核`, esc(gb.multi ?? '—'), comparisons.multi, reason) : '',
+    fio4k ? figure('4K 随机读写合计', `${formatIops(fio4k.total.iops)} <small>IOPS</small>`, comparisons.iops4k, reason) : '',
   ].join('');
   const list = [
     gb?.url ? link(gb.url, `Geekbench ${gb.version ?? '?'} 详情`) : '',
     ...older.map(item => `Geekbench ${esc(item.version ?? '?')}：单核 ${esc(item.single ?? '—')} · 多核 ${esc(item.multi ?? '—')}${item.url ? ` ${link(item.url, '详情')}` : ''}`),
-    gb ? '' : '未运行 Geekbench。', figures && unavailable ? esc(unavailable) : '',
+    gb ? '' : '未运行 Geekbench。', figures && reason ? esc(reason) : '',
   ].filter(Boolean);
   const mib = kib => (Number.isFinite(kib) ? formatMiB(kib / 1024) : '—');
   const speed = value => (value === null ? '<span class="faint">忙或失败</span>' : formatMbps(value));
@@ -366,11 +368,13 @@ export function reviewItems(reviews, merchantName) {
 }
 
 const SOURCE_NAMES = { let: 'LowEndTalk', nodeseek: 'NodeSeek', v2ex: 'V2EX', meowvps: 'MeowVPS' };
+/** "12-26 16:34" for this year's posts, the date for older ones. Beijing time. */
+const postTime = iso => { const text = beijingTime(iso); return text.slice(0, 4) === beijingTime(new Date()).slice(0, 4) ? text.slice(5) : text.slice(0, 10); };
 export function feedItems(items, matcher) {
   if (!items.length) return '<li class="empty">没有符合条件的动态。</li>';
   return items.map(item => {
     const buttons = matcher(item.title).map(m => ` <button type="button" class="linkish small" data-merchant="${esc(m.id)}">${esc(m.name)}</button>`).join('');
-    return `<li><span class="feed-src">${esc(SOURCE_NAMES[item.source] || item.source)}</span><p>${link(item.url, item.title)}${buttons}</p><span class="feed-time">${esc(item.published ? beijingTime(item.published) : '')}</span></li>`;
+    return `<li><span class="feed-src">${esc(SOURCE_NAMES[item.source] || item.source)}</span><p>${link(item.url, item.title)}${buttons}</p><span class="feed-time">${esc(item.published ? postTime(item.published) : '')}</span></li>`;
   }).join('');
 }
 export const feedSourceNames = SOURCE_NAMES;
