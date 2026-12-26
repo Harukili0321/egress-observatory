@@ -358,6 +358,12 @@ function renderRing(result, g) {
   box.setAttribute('aria-label', `综合分 ${result.score}，${g.letter} 级`);
 }
 
+/** The bar that stays at the top once the score has scrolled away (section-bar.js shows it and marks the section). */
+function renderSectionBar(run, result, g, view) {
+  $('bar-score').innerHTML = `<strong class="tone-${g.tone}">${result.score}</strong> ${g.letter} 级`;
+  $('bar-ip').innerHTML = ipSpan(run.ip, view.masked);
+}
+
 // A score item resting on an uncertain label or a likely misjudgement: "?" beside it, the reason in its tooltip.
 const QMARK = '<i class="qmark" aria-label="证据不足或可能误判，按比例计">?</i>';
 const itemTip = item => [item.detail, item.unsure ? `? ${item.why}` : ''].filter(Boolean).join('\n');
@@ -389,6 +395,7 @@ export function renderHero(run, result, view) {
   const g = result.grade;
   const pending = result.confidence.pending;
   renderRing(result, g);
+  renderSectionBar(run, result, g, view);
   $('verdict').innerHTML = `
     <div class="verdict-head"><span class="verdict-label tone-${g.tone}">${esc(g.label)}</span>
       <span class="confidence c-${result.confidence.level}" tabindex="0" data-focus-key="confidence" data-tip="评分可信程度&#10;计分来源 ${result.confidence.sources} 个${result.confidence.side ? `（另有 ${result.confidence.side} 个旁证不计分）` : ''}；匿名类字段 ${result.confidence.anonSources} 个来源">置信度${{ high: '高', medium: '中', low: '低' }[result.confidence.level]}</span>
@@ -461,10 +468,10 @@ function gauge(value, { low = '高危', high = '可信', label = '' } = {}) {
 
 // The tile's colour and icon are decorative (aria-hidden), so its verdict is also written out for screen readers.
 const TILE_WORD = { good: '正常', warn: '需留意', bad: '有风险', info: '仅供参考', none: '没有数据', pending: '检测中' };
-function tile({ label, level, value, sub, pts, title, wide = false }) {
-  return `<div class="tile lv-${level}${pts >= 1 ? ' has-pen' : ''}${wide ? ' tile-wide' : ''}" ${title ? `tabindex="0" data-focus-key="tile:${esc(label)}" data-tip="${esc(title)}"` : ''}>
+function tile({ label, level, value, sub, pts, title, extra = '' }) {
+  return `<div class="tile lv-${level}${pts >= 1 ? ' has-pen' : ''}" ${title ? `tabindex="0" data-focus-key="tile:${esc(label)}" data-tip="${esc(title)}"` : ''}>
     <div class="tile-head">${icon(level)}<span class="tile-label">${esc(label)}</span>${TILE_WORD[level] ? `<span class="sr-only">（${TILE_WORD[level]}）</span>` : ''}${pen(pts)}</div>
-    <div class="tile-value">${level === 'pending' && value === '—' ? WAIT : value}${sub ? ` <small>${sub}</small>` : ''}</div>
+    <div class="tile-value">${level === 'pending' && value === '—' ? WAIT : value}${sub ? ` <small>${sub}</small>` : ''}</div>${extra}
   </div>`;
 }
 
@@ -627,12 +634,15 @@ function asnTile(run, result, loading) {
     pts: itemPts(result, 'asn-conflict') + itemPts(result, 'leased') + itemPts(result, 'asn-young'), title: [c.consistency?.text, clash?.text].filter(Boolean).join('\n') };
 }
 
-/** Human share as a green bar from the left, bot share as a pink bar from the right, each share written under its end. */
-function splitBar(human, bot, label = '') {
+const share = value => `${(value * 100).toFixed(1)}%`;
+/** Human share as a green bar from the left, bot share as a red bar from the right. */
+function splitTrack(human, bot) {
   const total = Math.max(0.001, human + bot);
-  const share = value => `${(value * 100).toFixed(1)}%`;
-  return `<span class="split" role="img" aria-label="${esc(label || `人类 ${share(human)}，机器 ${share(bot)}`)}">`
-    + `<span class="split-track"><i class="split-human" style="flex-grow:${(human / total).toFixed(3)}"></i><i class="split-bot" style="flex-grow:${(bot / total).toFixed(3)}"></i></span>`
+  return `<span class="split-track" aria-hidden="true"><i class="split-human" style="flex-grow:${(human / total).toFixed(3)}"></i><i class="split-bot" style="flex-grow:${(bot / total).toFixed(3)}"></i></span>`;
+}
+/** The same bar with each share written under its end. */
+function splitBar(human, bot) {
+  return `<span class="split" role="img" aria-label="人类 ${share(human)}，机器 ${share(bot)}">${splitTrack(human, bot)}`
     + `<span class="split-ends"><span class="split-end human">人类 ${share(human)}</span><span class="split-end bot">机器 ${share(bot)}</span></span></span>`;
 }
 const BOT_LEVEL = { good: '人类为主', warn: '人机混合', bad: '机器为主' };
@@ -647,15 +657,14 @@ function botTile(run, result) {
     const value = !run.asnProfile ? WAIT : radar === 'skip' ? '未配置' : run.asnProfile.radarNoData ? '无数据' : '查询失败';
     const title = radar === 'skip' ? '人机流量需要后端配置 CF_RADAR_TOKEN（Cloudflare Radar 只读 token）后才能查询'
       : radar === 'error' ? run.asnProfile.radarError || `Cloudflare Radar 查询 ${asn} 失败，请重新检测` : '';
-    return { label: '人机流量', level: run.asnProfile ? 'none' : 'pending', value, sub: 'Cloudflare Radar', title, wide: true };
+    return { label: '人机流量', level: run.asnProfile ? 'none' : 'pending', value, sub: 'Cloudflare Radar', title };
   }
   const human = Math.round(b.human * 100);
   const title = [`人机流量：${asn} 近 ${b.window === '28d' ? '28 天' : b.window || '一段时间'}的 HTTP 请求里人类与机器的比例（Cloudflare Radar）`,
     `人类 ${human}% · 机器 ${Math.round(b.bot * 100)}%`, '运营商接入网通常机器占 10–30%；超过 40% 说明这个网络里服务器、爬虫较多，网站更容易弹验证或限流'].join('\n');
   return {
-    label: '人机流量', level: b.level, wide: true, title, pts: itemPts(result, 'asn-bots'),
-    value: `<span class="tile-gauge">${splitBar(b.human, b.bot, `${asn} 人类流量 ${human}%，机器流量 ${Math.round(b.bot * 100)}%`)}${botBadge(b.level)}</span>`,
-    sub: `${esc(asn)} · 运营商接入网通常机器占 10–30%`,
+    label: '人机流量', level: b.level, title, pts: itemPts(result, 'asn-bots'),
+    value: BOT_LEVEL[b.level], sub: `人类 ${share(b.human)} · 机器 ${share(b.bot)}`, extra: splitTrack(b.human, b.bot),
   };
 }
 
@@ -834,6 +843,9 @@ function trustBlock(result) {
     </div>`;
 }
 
+/** Categories that cost nothing: one line each instead of an empty bar. */
+const clearList = categories => (categories.length ? `<ul class="cat-clear">${categories.map(category => `<li><span>${esc(category.label)}</span><small>无扣分 / 上限 ${category.cap}</small></li>`).join('')}</ul>` : '');
+
 export function renderBreakdown(run, result) {
   const b = result.bonus;
   const ipPlus = b.items.filter(item => !item.live);
@@ -843,11 +855,15 @@ export function renderBreakdown(run, result) {
       <div class="bar bar-plus"><i style="width:${Math.min(100, b.ip / b.cap * 100)}%"></i></div>
       ${ipPlus.length ? `<ul>${ipPlus.map(item => breakdownLine(item, true)).join('')}</ul>` : '<p class="muted small">没有足够的正面证据：干净但缺少多源佐证的 IP 停在基准分。</p>'}
     </div>`;
-  const ipSection = `<h3 class="breakdown-section">IP 本身 <b>${result.ipScore}</b> <small>只看这个地址的证据，查询别人的 IP 时也一样</small></h3>`
-    + bonusBlock + trustBlock(result) + result.categories.filter(category => category.id !== 'live').map(category => categoryBlock(category)).join('');
-  const liveCategory = result.categories.find(category => category.id === 'live');
-  const liveSection = run.self ? `<h3 class="breakdown-section">连接实测 <b class="${result.liveDelta < 0 ? 'neg' : result.liveDelta > 0 ? 'pos' : ''}">${signed(result.liveDelta)}</b> <small>你当前的浏览器和网络路径，换节点或设备会变</small></h3>`
-    + categoryBlock({ ...liveCategory, label: '实测项目' }, b.items.filter(item => item.live), liveBonusOf(result), liveBonusOf(result).capped ? cappedNote(liveBonusOf(result), b.cap) : '') : '';
+  // What costs points first, then what earns or softens them; the blocks flow into two balanced columns.
+  const categories = result.categories.filter(category => category.id !== 'live');
+  const costs = category => category.penalty > 0 || category.items.length > 0;
+  const ipSection = `<h3 class="breakdown-section">IP 本身 <b>${result.ipScore}</b> <small>只看这个地址的证据，查询别人的 IP 时也一样</small></h3>
+    <div class="cats">${categories.filter(costs).map(category => categoryBlock(category)).join('')}${clearList(categories.filter(category => !costs(category)))}${bonusBlock}${trustBlock(result)}</div>`;
+  const liveCategory = { ...result.categories.find(category => category.id === 'live'), label: '实测项目' };
+  const livePlus = b.items.filter(item => item.live);
+  const liveSection = run.self ? `<h3 class="breakdown-section">连接实测 <b class="${result.liveDelta < 0 ? 'neg' : result.liveDelta > 0 ? 'pos' : ''}">${signed(result.liveDelta)}</b> <small>你当前的浏览器和网络路径，换节点或设备会变</small></h3>
+    <div class="cats">${costs(liveCategory) || livePlus.length ? categoryBlock(liveCategory, livePlus, liveBonusOf(result), liveBonusOf(result).capped ? cappedNote(liveBonusOf(result), b.cap) : '') : clearList([liveCategory])}</div>` : '';
   $('breakdown').innerHTML = ipSection + liveSection + (result.notes.length ? `<div class="notes">${result.notes.map(item => `<p>${icon(item.level)}${esc(item.text)}</p>`).join('')}</div>` : '');
 }
 
@@ -985,17 +1001,23 @@ export function renderGeo(run, result) {
   const rows = SOURCES.map(source => ({ source, record: run.sources[source.id] }))
     .filter(({ record }) => record?.status === 'ok' && (record.data.country || record.data.asn) && record.data.geoVote !== false);
   const consensus = result.summary.country;
-  $('geo').innerHTML = rows.length ? `<table class="geo-table"><thead><tr><th>来源</th><th>国家 / 城市</th><th>ASN</th><th>组织</th><th>标记</th></tr></thead><tbody>
-    ${rows.map(({ source, record }) => {
+  // Sources that disagree with the consensus country come first; the others keep their order.
+  const differs = ({ record }) => Boolean(record.data.country && consensus && record.data.country !== consensus);
+  rows.sort((a, b) => differs(b) - differs(a));
+  // Two tables side by side on wide screens, one under the other below that.
+  const half = Math.ceil(rows.length / 2);
+  const table = part => `<table class="geo-table"><colgroup><col><col><col><col></colgroup><thead><tr><th>来源</th><th>国家 / 城市</th><th>网络</th><th>标记</th></tr></thead><tbody>
+    ${part.map(({ source, record }) => {
       const d = record.data;
       const tags = Object.entries(d.flags || {}).filter(([, value]) => value === true).map(([key]) => ({ vpn: 'VPN', proxy: '代理', tor: 'Tor', hosting: '机房', relay: '中继', abuser: '滥用', crawler: '爬虫', mobile: '移动', bogon: 'Bogon' })[key]);
       if (d.type && !tags.includes(TYPE_LABEL[d.type])) tags.unshift(TYPE_LABEL[d.type] || d.type);
-      return `<tr class="${d.country && consensus && d.country !== consensus ? 'differs' : ''}">
+      return `<tr class="${differs({ record }) ? 'differs' : ''}">
         <td><a href="${esc(source.site(run.ip))}" target="_blank" rel="noopener noreferrer"${d.sourceNote ? ` data-focus-key="geo-note:${esc(source.id)}" data-tip="${esc(d.sourceNote)}"` : ''}>${esc(source.name)}</a></td>
         <td>${d.country ? `${flag(d.country)}${esc(d.country)}${d.city ? ` · ${esc(d.city)}` : ''}` : '—'}</td>
-        <td>${d.asn ? `AS${d.asn}` : '—'}</td><td class="org">${esc(d.org || '—')}</td>
+        <td class="org">${[d.asn && `<span class="geo-asn">AS${esc(d.asn)}</span>`, d.org && esc(d.org)].filter(Boolean).join(' ') || '—'}</td>
         <td>${tags.map(tag => `<span class="mini" tabindex="0" data-focus-key="geo:${esc(source.id)}:${esc(tag)}" data-tip="${esc(`${source.name} 把这个 IP 标为「${tag}」`)}">${esc(tag)}</span>`).join('') || '<span class="muted">—</span>'}</td></tr>`;
-    }).join('')}</tbody></table>` : '<p class="muted">等待来源返回…</p>';
+    }).join('')}</tbody></table>`;
+  $('geo').innerHTML = [rows.slice(0, half), rows.slice(half)].filter(part => part.length).map(table).join('') || '<p class="muted">等待来源返回…</p>';
 }
 
 // ---------- sources ----------
@@ -1141,11 +1163,12 @@ function chip({ key, name, site, status, value, ms, error, note, tone: verdict }
   </a>`;
 }
 
-function sourceGroup(title, cards) {
+/** dense: the lists answer in a word or two, so their cards are one line high. */
+function sourceGroup(title, cards, dense = false) {
   const answered = cards.filter(card => card.status === 'ok');
   const tally = ['bad', 'warn', 'good'].map(level => [level, answered.filter(card => card.tone.level === level).length]).filter(([, count]) => count);
   return `<div class="src-group"><h3>${esc(title)} <small>${answered.length} / ${cards.length}</small>${tally.map(([level, count]) => `<span class="tally tally-${level}">${count} ${TONE_WORD[level]}</span>`).join('')}</h3>
-    <div class="src-grid">${cards.map(chip).join('')}</div></div>`;
+    <div class="src-grid${dense ? ' src-dense' : ''}">${cards.map(chip).join('')}</div></div>`;
 }
 
 export function renderSources(run) {
@@ -1162,11 +1185,11 @@ export function renderSources(run) {
   html.push(sourceGroup('DNS 黑名单', run.dnsbl.map(item => {
     const def = DNSBLS.find(list => list.id === item.id);
     return { key: `dnsbl:${def.id}`, name: def.name, site: def.site(run.ip), status: item.status, value: item.listed ? `收录 ${item.codes.join(' ')}` : '未收录', error: item.error, tone: tone(item.listed ? 'bad' : 'good') };
-  })));
+  }), true));
   html.push(sourceGroup('威胁 / 机房 IP 列表', run.lists.map(item => {
     const def = CIDR_LISTS.find(list => list.id === item.id);
     return { key: `list:${def.id}`, name: def.name, site: def.site(), status: item.status, value: listValue(item), error: item.error, tone: listTone(item, def) };
-  })));
+  }), true));
   $('sources').innerHTML = html.join('');
   // Cross-check links that are also sources carry the same colour.
   document.querySelectorAll('#crosslinks a[data-src]').forEach(link => {

@@ -164,6 +164,22 @@ main p a, .footer p a { min-width: 0; padding-inline: 12px; margin-inline: -12px
 .topbar .page-switch a:hover { color: var(--text); }
 .topbar .page-switch a[aria-current="page"] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 0 0 1px var(--border); }
 
+/* report bar: the score, the address and the section links, kept at the top once the score has scrolled away */
+.section-bar { position: fixed; inset: 0 0 auto; z-index: 24; display: flex; align-items: center; justify-content: center; gap: 24px; height: var(--topbar); padding: 0 calc(var(--sheet-inset) + var(--pad)); background: var(--surface); border-bottom: 1px solid var(--border); font-size: 13px; visibility: hidden; transform: translateY(-100%); transition: transform var(--dur) var(--ease), visibility var(--dur); }
+.section-bar.on { visibility: visible; transform: none; }
+.section-bar a { display: inline-flex; align-items: center; min-height: var(--hit); color: var(--muted); text-decoration: none; white-space: nowrap; }
+.section-bar a:hover { color: var(--text); }
+.bar-top { gap: 12px; min-width: 0; }
+.bar-top strong { margin-right: 2px; font-size: 18px; font-weight: 700; }
+.bar-top .ipv { color: var(--text); font-weight: 600; }
+.bar-links { display: flex; gap: 4px; margin-left: auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.bar-links::-webkit-scrollbar { display: none; }
+.bar-links a { padding: 0 10px; }
+.bar-links a[aria-current] { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px 0 var(--accent); }
+.bar-links .bar-narrow { display: none; }
+:root:has(#live-section[hidden]) .bar-links a[href="#live-section"] { display: none; }
+#main, .block, .section-title, #live-section, .card { scroll-margin-top: calc(var(--topbar) + 16px); }
+
 .wrap { margin: 0 var(--sheet-inset) var(--sheet-inset); min-height: calc(100vh - var(--topbar) - var(--sheet-inset)); padding: var(--pad); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sheet); display: grid; grid-template-columns: minmax(0, 1376px); justify-content: center; align-content: start; gap: var(--gap); }
 .wrap > * { min-width: 0; }
 /* report sections sit on the sheet, set apart by a rule (frame, sheet, card: no fourth level) */
@@ -258,17 +274,17 @@ main a.asn { color: var(--text); font-weight: 650; text-decoration: underline do
 .pill-muted { color: var(--pill-neutral-ink); background: var(--pill-neutral-bg); }
 .ipv { font-family: var(--mono); font-size: 13px; }
 
-.egress-list { display: grid; }
-.egress-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 40px; padding: 0 2px; border-bottom: 1px solid var(--rule); font-size: 13px; min-width: 0; }
-.egress-list li:last-child { border-bottom: 0; }
+/* two columns of exits under each group's title; a long IPv6 address drops to its own line */
+.egress-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--gap); }
+.egress-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 10px; min-height: 40px; padding: 0 2px; border-top: 1px solid var(--rule); font-size: 13px; min-width: 0; }
 .egress-list li.is-target .ipv::before { content: "●"; color: var(--accent); font-size: 9px; margin-right: 7px; vertical-align: 1px; }
 .eg-name { color: var(--muted); white-space: nowrap; }
 .eg-ip { background: none; box-shadow: none; padding: 0 4px; text-align: right; overflow-wrap: anywhere; min-width: 0; border-width: 0; }
 .eg-ip:hover { background: none; }
 .eg-ip:hover .ipv { color: var(--accent); }
-.egress-list li.eg-group { min-height: 28px; padding-top: 6px; font-size: 11px; font-weight: 650; letter-spacing: .04em; color: var(--faint); }
+.egress-list li.eg-group { grid-column: 1 / -1; min-height: 28px; padding-top: 6px; border-top: 0; font-size: 11px; font-weight: 650; letter-spacing: .04em; color: var(--faint); }
 .eg-name[data-tip] { cursor: help; }
-.eg-val { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
+.eg-val { display: flex; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; margin-left: auto; }
 .eg-val .flag { flex: none; }
 .eg-prefix { font-family: var(--mono); font-size: 13px; color: var(--text-2); cursor: help; }
 .eg-note { margin-top: 8px; display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--text-2); }
@@ -357,8 +373,7 @@ main a.asn { color: var(--text); font-weight: 650; text-decoration: underline do
 @container (max-width: 280px) { .gauge-scale .g25, .gauge-scale span:nth-child(4) { display: none; } }
 @container (max-width: 190px) { .gauge-scale em { display: none; } }
 
-/* wide verdict tile with a gauge (人机流量) */
-.tile.tile-wide { grid-column: 1 / -1; }
+.tile > .split-track { height: 4px; margin-top: 8px; }
 .tile-gauge { display: flex; align-items: center; gap: 14px; flex: 1 1 100%; min-width: 0; font-weight: 400; }
 .tile-gauge .gauge, .tile-gauge .split { max-width: 420px; }
 
@@ -414,8 +429,13 @@ main a.asn { color: var(--text); font-weight: 650; text-decoration: underline do
 .reasons summary { cursor: pointer; }
 .reasons ul { margin-top: 6px; display: grid; gap: 3px; padding-left: 14px; list-style: disc; }
 
-/* breakdown */
-.breakdown { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: var(--gap); }
+/* breakdown: the blocks flow into two balanced columns, as wide as the hero's */
+.breakdown { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.cats { columns: 2; column-gap: var(--gap); margin-bottom: -20px; }
+.cats > * { break-inside: avoid; padding-bottom: 20px; }
+.cat-clear li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; border-top: 1px solid var(--rule); font-size: 13px; }
+.cat-clear li:last-child { border-bottom: 1px solid var(--rule); }
+.cat-clear small { font-size: 12px; color: var(--muted); }
 .breakdown .notes { grid-column: 1 / -1; }
 .cat-head { display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 650; }
 .cat-pts { font-variant-numeric: tabular-nums; }
@@ -432,13 +452,16 @@ main a.asn { color: var(--text); font-weight: 650; text-decoration: underline do
 
 /* geo table */
 .table-wrap { overflow-x: auto; }
-.geo-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 640px; }
-.geo-table th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 0 10px 8px; }
-.geo-table td { height: var(--row-height); padding: 6px 10px; border-top: 1px solid var(--rule); vertical-align: middle; }
+#geo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--gap); align-items: start; }
+.geo-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.geo-table th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 0 6px 8px; }
+.geo-table col:nth-child(1) { width: 21%; } .geo-table col:nth-child(2) { width: 27%; } .geo-table col:nth-child(4) { width: 19%; }
+.geo-table td { height: 40px; padding: 6px; border-top: 1px solid var(--rule); vertical-align: middle; overflow-wrap: anywhere; }
 .geo-table td a { color: var(--text); text-align: left; }
 .geo-table td a:hover { color: var(--accent); }
 .geo-table tr.differs td { background: color-mix(in srgb, var(--pill-negative-bg) 70%, var(--surface)); }
-.geo-table .org { color: var(--text-2); max-width: 260px; }
+.geo-table .org { color: var(--text-2); }
+.geo-asn { color: var(--muted); }
 .mini { display: inline-flex; align-items: center; min-height: var(--hit); margin-block: -12px; border: solid transparent; border-width: 12px 0; background: var(--pill-neutral-bg); background-clip: padding-box; font-size: 11px; border-radius: var(--radius-chip) / calc(var(--radius-chip) + 12px); padding: 0 6px; margin-right: 4px; color: var(--pill-neutral-ink); }
 
 /* sources: one card per source, its verdict as a 3px tone edge (--tone) and a tint of it fading in from the top-left corner */
@@ -478,11 +501,17 @@ main a.src:hover, main a.src:focus-visible { background-color: var(--raised); te
 .src-val { color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .src-good .src-val, .src-warn .src-val, .src-bad .src-val { color: var(--tone); }
 .src-foot { display: flex; align-items: center; gap: 8px; min-height: 18px; }
-.src-tag { font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 7px; border-radius: var(--radius-pill); white-space: nowrap; color: var(--pill-neutral-ink); background: var(--pill-neutral-bg); }
+.src-tag { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 7px; border-radius: var(--radius-pill); white-space: nowrap; color: var(--pill-neutral-ink); background: var(--pill-neutral-bg); }
 .src-good .src-tag { color: var(--pill-positive-ink); background: var(--pill-positive-bg); }
 .src-warn .src-tag { color: var(--pill-warning-ink); background: var(--pill-warning-bg); }
 .src-bad .src-tag { color: var(--pill-negative-ink); background: var(--pill-negative-bg); }
-.src-ms { margin-left: auto; color: var(--muted); font-size: 11px; }
+.src-ms { flex: none; margin-left: auto; color: var(--muted); font-size: 11px; }
+/* blacklists and range lists: one line a card, the name left and the answer right; the edge carries the verdict */
+.src-dense { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+main .src-dense a.src { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; }
+.src-dense .src-head { flex: none; max-width: calc(100% - 44px); }
+.src-dense .src-val { flex: 1; min-width: 0; text-align: right; }
+.src-dense .ico, .src-dense .go { display: none; }
 /* No answer (unavailable, not configured, skipped): an empty slot, still a link to the source. */
 main a.src-off, main a.src-none { background: transparent; border-style: dashed; border-left-style: dashed; }
 .src-off .src-name, .src-none .src-name { color: var(--muted); }
@@ -662,6 +691,13 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1
   .hero-right { order: 1; }
   .hero-left > .block { order: 2; }
   .src-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* one column also makes the hero's own blocks worth a link in the report bar */
+  .bar-links .bar-narrow { display: inline-flex; }
+  .bar-links { margin-left: 0; }
+}
+@media (max-width: 1280px) {
+  #geo { grid-template-columns: minmax(0, 1fr); }
+  .geo-table + .geo-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 760px) { .brand em { display: none; } }
 @media (max-width: 420px) { .brand span { display: none; } .topbar .page-switch a { padding: 0 9px; } }
@@ -679,11 +715,29 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1
   .score-row { grid-template-columns: 104px minmax(0, 1fr); gap: 16px; }
   .score-ring { width: 104px; height: 104px; }
   .ring-text strong { font-size: 32px; }
-  .tile-value { font-size: 14px; }
-  .tiles, .captcha { grid-template-columns: 1fr 1fr; }
+  /* phones: a verdict is one row, the label left and the answer right */
+  .tiles { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+  .tile { display: flex; align-items: center; gap: 12px; min-height: var(--hit); padding: 8px 12px; border: 0; border-top: 1px solid var(--rule); border-radius: 0; }
+  .tile:first-child { border-top: 0; }
+  .tile-head { flex: none; }
+  .tile-value { flex: 1; justify-content: flex-end; margin: 0; font-size: 14px; text-align: right; }
+  .tile-value small { justify-content: flex-end; }
+  .tile > .split-track { display: none; }
+  .captcha { grid-template-columns: 1fr 1fr; }
   .uses { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .src-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .breakdown { grid-template-columns: minmax(0, 1fr); }
+  .cats { columns: auto; }
+  .egress-list { grid-template-columns: minmax(0, 1fr); }
+  .section-bar { gap: 12px; padding: 0 0 0 16px; }
+  .bar-top { flex: none; }
+  .bar-top .ipv { display: none; }
+  /* a source per two lines: its name and place, then its network and labels */
+  .geo-table, .geo-table tbody { display: block; }
+  .geo-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .geo-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
+  .geo-table td { height: auto; padding: 0; border: 0; }
+  .geo-table td:nth-child(even) { text-align: right; }
+  .geo-table .org { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
-@media (max-width: 400px) { .tiles, .captcha { grid-template-columns: 1fr; } }
+@media (max-width: 400px) { .captcha { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
