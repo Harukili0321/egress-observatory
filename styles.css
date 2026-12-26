@@ -672,7 +672,7 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1
 .own-key-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
 
 /* IP itself vs this connection, and "?" items that count in proportion */
-.score-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 22px; }
+.score-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 10px 22px; }
 .score-group h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .score-group h3 b { color: var(--text); font-size: 14px; margin-left: 2px; }
 .score-group h3 b.neg, .breakdown-section b.neg { color: var(--bad); }
@@ -743,7 +743,7 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1
   .geo-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
   .geo-table td { height: auto; padding: 0; border: 0; }
   .geo-table td:nth-child(even) { text-align: right; }
-  .geo-table .org { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .geo-table .org { font-size: 12px; }
 }
 @media (max-width: 400px) { .captcha { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
