@@ -211,7 +211,8 @@ function setOpening(on) {
   const focused = document.activeElement;
   if (on) { document.documentElement.dataset.phase = 'idle'; $('status').after(exits); }
   else { delete document.documentElement.dataset.phase; $('asn-card').before(exits); $('addr-head').append($('mask-toggle')); }
-  if (exits.contains(focused)) focused.focus({ preventScroll: true });
+  // Moving a block takes the focus from what is in it.
+  if (document.activeElement !== focused) focused.focus({ preventScroll: true });
 }
 
 async function startRun(input, fetchPages = true) {
