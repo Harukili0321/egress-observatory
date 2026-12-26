@@ -40,8 +40,9 @@
       "./src/page-providers.js": "./src/page-providers.js?v=3",
       "./src/probes.js": "./src/probes.js?v=9",
       "./src/provider-pages.js": "./src/provider-pages.js?v=4.9",
-      "./src/render.js": "./src/render.js?v=4.58",
+      "./src/render.js": "./src/render.js?v=4.59",
       "./src/score.js": "./src/score.js?v=5.16",
+      "./src/section-bar.js": "./src/section-bar.js?v=1",
       "./src/sources.js": "./src/sources.js?v=3.15",
       "./src/supplements.js": "./src/supplements.js?v=3",
       "./src/util.js": "./src/util.js?v=4.1"
@@ -54,6 +55,10 @@
 <body>
   <a class="skip-link" href="#main">跳到检测结果</a>
   <div class="progress-track" aria-hidden="true"><i id="progress"></i></div>
+  <nav id="section-bar" class="section-bar" aria-label="报告分区" inert>
+    <a class="bar-top" href="#main" aria-label="回到评分"><span id="bar-score"></span><span id="bar-ip"></span></a>
+    <div class="bar-links"><a href="#main">概览</a><a class="bar-narrow" href="#uses">用途</a><a class="bar-narrow" href="#live-section">实测</a><a class="bar-narrow" href="#egress">出口</a><a class="bar-narrow" href="#asn">ASN</a><a href="#breakdown-card">评分明细</a><a href="#type-results">IP 类型</a><a href="#geo">地理位置</a><a href="#sources">数据来源</a></div>
+  </nav>
   <header class="topbar">
     <a class="brand" href="./"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18M3.5 9h17M3.5 15h17"/></svg><span>Egress</span><em>IP 质量检测</em></a>
     <nav class="page-switch" aria-label="切换页面"><a href="./" aria-current="page">IP 检测</a><a href="./vps.html">VPS 测评</a></nav>

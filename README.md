@@ -176,7 +176,7 @@ python local_server.py
 | `src/asn.js` | ASN 档案、类型推断与租赁判断 |
 | `src/probes.js`、`src/captcha.js` | 连接实测与人机验证 |
 | `src/score.js` | 评分引擎，保留每项扣分的来源与解释 |
-| `src/render.js`、`styles.css` | 页面呈现 |
+| `src/render.js`、`src/section-bar.js`、`styles.css` | 页面呈现，滚动后留在顶部的报告导航条 |
 | `src/page-lookups.js`、`src/provider-pages.js`、`src/page-extract.js`、`src/page-providers.js`、`src/ipinfo-page.js`、`src/ipsuper.js`、`src/supplements.js` | 来源网页读取与第三方补全 |
 | `local_server.py`、`provider_pages.py` | 本机启动器与来源网页读取 |
 | `vps.html`、`vps.css`、`src/vps-main.js` | VPS 测评页的入口、样式与编排 |
