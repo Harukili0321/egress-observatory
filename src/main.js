@@ -15,6 +15,7 @@ import { detectEgress, OWN_IP_ENDPOINTS, summarizeEgress, probeWebRTC, probeDNS,
 import { runTurnstile, runRecaptcha } from './captcha.js';
 import { score } from './score.js';
 import * as view from './render.js';
+import './section-bar.js';
 
 const $ = id => document.getElementById(id);
 // In mock mode only documentation addresses can be checked, so real ones never meet fixture answers.
