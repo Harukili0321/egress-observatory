@@ -206,13 +206,15 @@ function rememberIP(ip) {
 
 async function startRun(input, fetchPages = true) {
   const parsed = parseIP(input);
-  if (!parsed || !checkable(parsed.ip)) { if (!app.run) document.documentElement.dataset.phase = 'idle'; $('status').textContent = mock ? '模拟模式只接受文档保留地址，例如 203.0.113.10。' : '请输入有效的公网 IPv4 或 IPv6 地址。'; return; }
+  if (!parsed || !checkable(parsed.ip)) { if (!app.runSeq) document.documentElement.dataset.phase = 'idle'; $('status').textContent = mock ? '模拟模式只接受文档保留地址，例如 203.0.113.10。' : '请输入有效的公网 IPv4 或 IPv6 地址。'; return; }
   // Any check, above all one the visitor asked for, takes the place of a self-check still waiting to start and stops
   // the exit from being filled in.
   app.autoStart = 0;
   // The page opens waiting for the visitor; until the first check renders, the hero says one is under way.
   if (!app.run) {
     delete document.documentElement.dataset.phase;
+    // The opening page has the mask button beside the exits; a report has it beside the checked address.
+    $('addr-head').append($('mask-toggle'));
     $('score-ring').setAttribute('aria-label', '正在检测');
     $('score-ring').querySelector('.ring-text span').textContent = '检测中';
     $('verdict').querySelector('.verdict-text').textContent = '正在联合数据库、黑名单与连接实测生成评分…';

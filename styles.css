@@ -186,7 +186,7 @@ button.ghost:hover { background-color: var(--raised); }
 button.small { padding: 0 10px; font-size: 12px; border-width: 8px 0; }
 button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; margin-right: 6px; }
 button[data-done]::after { content: " · " attr(data-done); font-weight: 400; }
-.chip-btn { padding: 0 10px; font-size: 12px; border-width: 8px 0; border-radius: var(--radius-pill); color: var(--text-2); }
+.chip-btn { padding: 0 10px; font-size: 12px; border-width: 8px 0; border-radius: calc(var(--hit) / 2 - 8px) / calc(var(--hit) / 2); color: var(--text-2); }
 .chip-btn[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background-color: var(--surface); }
 
 /* ---------- hero: the answer and the query, unboxed on the sheet ---------- */
@@ -241,7 +241,8 @@ h1 { font-size: 24px; line-height: 1.3; font-weight: 700; }
 
 .block { padding-top: 0; }
 .block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
-.block-head h2 { font-size: 13px; font-weight: 650; color: var(--text); }
+.block-head h2 { font-size: 13px; font-weight: 650; color: var(--text); white-space: nowrap; }
+#mask-toggle { flex: none; margin-left: auto; }
 .addr { display: grid; }
 .addr-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; min-height: 40px; padding: 8px 0; border-bottom: 1px solid var(--rule); align-items: center; }
 .addr-row:last-child { border-bottom: 0; }
@@ -530,7 +531,7 @@ main a.src-off, main a.src-none { background: transparent; border-style: dashed;
 :root[data-phase="idle"] .egress-list .eg-group { display: none; }
 :root[data-phase="idle"] .egress-list li { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; padding: 12px 16px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); }
 :root[data-phase="idle"] .egress-list .eg-name { font-size: 12px; }
-:root[data-phase="idle"] .egress-list .eg-val { min-height: 28px; justify-content: flex-start; }
+:root[data-phase="idle"] .egress-list .eg-val { min-height: 28px; margin-left: 0; justify-content: flex-start; }
 :root[data-phase="idle"] .egress-list .eg-ip { min-height: 28px; padding: 0; text-align: left; }
 :root[data-phase="idle"] .egress-list .eg-ip::after { content: ""; position: absolute; inset: 0; }
 :root[data-phase="idle"] .egress-list li:has(.eg-ip) { position: relative; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease); }

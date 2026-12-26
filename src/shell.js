@@ -38,7 +38,7 @@ const sheet = document.getElementById('menu-sheet');
 function setMenu(open, refocus) {
   sheet.hidden = !open;
   menuBtn.setAttribute('aria-expanded', String(open));
-  if (open) sheet.querySelector('a').focus();
+  if (open) [...sheet.querySelectorAll('a')].find(link => link.offsetParent)?.focus();
   else if (refocus) menuBtn.focus();
 }
 menuBtn.addEventListener('click', () => setMenu(sheet.hidden, false));

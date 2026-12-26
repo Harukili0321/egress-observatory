@@ -49,7 +49,7 @@
   }
   </script>
   <script type="module" src="./src/main.js?v=4.54"></script>
-  <script type="module" src="./src/shell.js?v=1"></script>
+  <script type="module" src="./src/shell.js?v=2"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到检测结果</a>
@@ -84,11 +84,11 @@
         </div>
 
         <section class="block needs-result">
-          <div class="block-head"><h2>地址信息</h2><button id="mask-toggle" type="button" class="chip-btn" aria-pressed="false">隐藏 IP</button></div>
+          <div id="addr-head" class="block-head"><h2>地址信息</h2></div>
           <dl id="addr" class="addr"></dl>
         </section>
         <section class="block" id="egress-block">
-          <div class="block-head"><h2>你的出口 IP</h2><span class="muted small">不同网站看到的 IP · 点击可检测</span></div>
+          <div class="block-head"><h2>你的出口 IP</h2><span class="muted small">不同网站看到的 IP · 点击可检测</span><button id="mask-toggle" type="button" class="chip-btn" aria-pressed="false">隐藏 IP</button></div>
           <div id="egress"></div>
         </section>
         <section class="block needs-result" id="asn-card">
