@@ -68,7 +68,9 @@ const flag = code => code ? `<img class="flag" src="${mock ? mock.flag(code) : `
 /** Shown wherever a value is still on its way from a third-party source, so it never reads as "no data". */
 const WAIT = '<span class="wait">等待第三方返回…</span>';
 const place = (code, city) => code ? `${flag(code)}<span>${city ? `${esc(city)}，` : ''}${esc(countryName(code))}</span>` : '<span class="muted">—</span>';
-const ipSpan = (ip, masked) => `<span class="ipv" data-ip="${esc(ip)}">${esc(masked ? maskIP(ip) : ip)}</span>`;
+/** An address that wraps, where it has to, between the groups of an IPv6 address and not inside one. */
+const ipHTML = ip => esc(ip).replaceAll(':', ':<wbr>');
+const ipSpan = (ip, masked) => `<span class="ipv" data-ip="${esc(ip)}">${ipHTML(masked ? maskIP(ip) : ip)}</span>`;
 // "隐藏 IP" state. Free text that carries addresses (prefixes, neighbours, hostnames, details) goes through ipText,
 // tooltips are masked when shown, and applyMask re-masks both live.
 let masked = false; let knownIPs = [];
@@ -1227,7 +1229,7 @@ export function renderHistory(list) {
 
 export function applyMask(on) {
   masked = on;
-  document.querySelectorAll('.ipv').forEach(node => { node.textContent = on ? maskIP(node.dataset.ip) : node.dataset.ip; });
+  document.querySelectorAll('.ipv').forEach(node => { node.innerHTML = ipHTML(on ? maskIP(node.dataset.ip) : node.dataset.ip); });
   document.querySelectorAll('.ipt').forEach(node => { node.textContent = scrub(node.dataset.raw); });
   if (tipFor?.isConnected && tipFor.dataset.tip) setTipContent(tipFor.dataset.tip);
   const input = $('ip-input');
