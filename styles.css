@@ -186,7 +186,7 @@ button.ghost:hover { background-color: var(--raised); }
 button.small { padding: 0 10px; font-size: 12px; border-width: 8px 0; }
 button svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; margin-right: 6px; }
 button[data-done]::after { content: " · " attr(data-done); font-weight: 400; }
-.chip-btn { padding: 0 10px; font-size: 12px; border-width: 8px 0; border-radius: var(--radius-pill); color: var(--text-2); }
+.chip-btn { padding: 0 10px; font-size: 12px; border-width: 8px 0; border-radius: calc(var(--hit) / 2 - 8px) / calc(var(--hit) / 2); color: var(--text-2); }
 .chip-btn[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background-color: var(--surface); }
 
 /* ---------- hero: the answer and the query, unboxed on the sheet ---------- */
@@ -241,7 +241,8 @@ h1 { font-size: 24px; line-height: 1.3; font-weight: 700; }
 
 .block { padding-top: 0; }
 .block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
-.block-head h2 { font-size: 13px; font-weight: 650; color: var(--text); }
+.block-head h2 { font-size: 13px; font-weight: 650; color: var(--text); white-space: nowrap; }
+#mask-toggle { flex: none; margin-left: auto; }
 .addr { display: grid; }
 .addr-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; min-height: 40px; padding: 8px 0; border-bottom: 1px solid var(--rule); align-items: center; }
 .addr-row:last-child { border-bottom: 0; }
@@ -509,6 +510,65 @@ main a.src-off, main a.src-none { background: transparent; border-style: dashed;
 .crosslinks a[data-tone="bad"] { --tone: var(--bad); } .crosslinks a[data-tone="info"] { --tone: var(--info); }
 .crosslinks a[data-tone="good"] i, .crosslinks a[data-tone="warn"] i, .crosslinks a[data-tone="bad"] i, .crosslinks a[data-tone="info"] i { display: block; }
 .footer .crosslinks a[data-tone="warn"], .footer .crosslinks a[data-tone="bad"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 45%, var(--border)); }
+
+/* ---------- opening page: nothing has been checked yet (html[data-phase="idle"]) ----------
+   One centred column: the title, the query, this browser's exits, what a check reads. Report sections wait for a result. */
+:root[data-phase="idle"] .needs-result, :root:not([data-phase="idle"]) .only-idle { display: none !important; }
+:root[data-phase="idle"] .hero { grid-template-columns: minmax(0, 960px); justify-content: center; gap: 0; padding: 56px 0 32px; }
+:root[data-phase="idle"] :is(.hero-left, .hero-right) { display: contents; }
+:root[data-phase="idle"] h1 { font-size: 34px; line-height: 1.25; letter-spacing: -.01em; text-align: center; }
+:root[data-phase="idle"] .query { order: 1; margin-top: 28px; }
+:root[data-phase="idle"] .query :is(input, button) { height: 56px; border-width: 4px 0; border-radius: var(--radius-card) / calc(var(--radius-card) + 4px); font-size: 15px; }
+:root[data-phase="idle"] .query input { padding: 0 16px; font-size: 17px; }
+:root[data-phase="idle"] .query button.accent { padding: 0 28px; }
+:root[data-phase="idle"] .query .self-check { padding: 0 18px; }
+:root[data-phase="idle"] .status { order: 2; margin-top: 6px; }
+:root[data-phase="idle"] .ip-history { order: 3; }
+:root[data-phase="idle"] #egress-block { order: 4; margin-top: 36px; }
+:root[data-phase="idle"] .covers { order: 5; }
+/* the exits as three cards; a long IPv6 address wraps inside its own. A single group needs no title; the full list, which a link
+   with an unusable address reads, starts a row with each */
+:root[data-phase="idle"] .egress-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+:root[data-phase="idle"] .egress-list .eg-group { grid-column: 1 / -1; padding: 8px 0 0; border: 0; }
+:root[data-phase="idle"] .egress-list:not(:has(.eg-group ~ .eg-group)) .eg-group { display: none; }
+:root[data-phase="idle"] .egress-list li { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 2px; padding: 12px 16px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); }
+:root[data-phase="idle"] .egress-list .eg-name { font-size: 12px; }
+/* the address button covers its card, but not a name that has a note of its own */
+:root[data-phase="idle"] .egress-list .eg-name[data-tip] { position: relative; z-index: 1; }
+:root[data-phase="idle"] .egress-list .eg-val { min-height: 28px; margin-left: 0; justify-content: flex-start; }
+:root[data-phase="idle"] .egress-list .eg-ip { padding: 0; text-align: left; }
+:root[data-phase="idle"] .egress-list button.eg-ip { min-height: 28px; }
+:root[data-phase="idle"] .egress-list button.eg-ip::after { content: ""; position: absolute; inset: 0; }
+:root[data-phase="idle"] .egress-list li:has(button.eg-ip) { position: relative; transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease); }
+:root[data-phase="idle"] .egress-list li:has(button.eg-ip):hover { background: var(--raised); border-color: var(--control); }
+:root[data-phase="idle"] .egress-list :is(.ipv, .eg-prefix) { font-size: 16px; font-weight: 600; }
+/* what a check reads: four plain columns split by hairlines */
+.covers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 40px; padding-top: 28px; border-top: 1px solid var(--border); }
+.cover { min-width: 0; padding: 0 20px; border-left: 1px solid var(--rule); }
+.cover:first-child { padding-left: 0; border-left: 0; }
+.cover:last-child { padding-right: 0; }
+.cover svg { display: block; width: 24px; height: 24px; margin-left: -2px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.cover h2 { margin: 12px 0 6px; font-size: 14px; font-weight: 650; }
+.cover ul { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+/* the extension and key panel and the footer keep to the same column */
+:root[data-phase="idle"] :is(#type-results, .footer) { width: 100%; max-width: 960px; margin-inline: auto; }
+@media (max-width: 620px) {
+  :root[data-phase="idle"] .hero { padding: 20px 0 8px; }
+  :root[data-phase="idle"] h1 { font-size: 23px; }
+  :root[data-phase="idle"] .query { margin-top: 20px; }
+  :root[data-phase="idle"] #egress-block { margin-top: 28px; }
+  /* on a phone the exits are rows again: name on the left, address on the right */
+  :root[data-phase="idle"] .egress-list { grid-template-columns: minmax(0, 1fr); gap: 0; margin: 4px 0 8px; }
+  :root[data-phase="idle"] .egress-list li { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
+  :root[data-phase="idle"] .egress-list .eg-name { font-size: 13px; }
+  :root[data-phase="idle"] .egress-list .eg-val { min-height: 40px; justify-content: flex-end; }
+  :root[data-phase="idle"] .egress-list .eg-ip { text-align: right; }
+  :root[data-phase="idle"] .egress-list button.eg-ip { min-height: 40px; }
+  :root[data-phase="idle"] .egress-list :is(.ipv, .eg-prefix) { font-size: 15px; }
+  .covers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 0; margin-top: 28px; padding-top: 24px; }
+  .cover { padding: 0 0 0 16px; }
+  .cover:nth-child(odd) { padding: 0 12px 0 0; border-left: 0; }
+}
 
 /* before the first result */
 body:not(.has-result) #checks:not(:empty), body:not(.has-result) #uses:not(:empty) { opacity: .35; }
