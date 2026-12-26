@@ -29,11 +29,16 @@ const REPORT_URL = [
   /^https:\/\/harukili0321\.github\.io\/egress-observatory\/vps\.html#r=[abcdefghjkmnpqrstuvwxyz23456789]{10}$/,
 ];
 
+/** Community posts listed at a time; the backend returns up to a few hundred. */
+const FEED_PAGE = 20;
+
 const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 
 const state = {
   tab: null,
+  // What the catalog tab lists: plans or merchants.
+  catalog: 'plans',
   fx: FALLBACK_FX, fxLive: null,
   currency: stored('egress-vps-currency') === 'USD' ? 'USD' : 'CNY',
   backend: null,
@@ -51,7 +56,7 @@ const state = {
   trace: null,
   gp: { controller: null, seq: 0, unblock: null },
   reviews: { seq: 0, loaded: false },
-  feeds: { data: null, seq: 0, sources: new Set(['let', 'nodeseek', 'v2ex', 'meowvps']) },
+  feeds: { data: null, seq: 0, shown: FEED_PAGE, sources: new Set(['let', 'nodeseek', 'v2ex', 'meowvps']) },
   dialog: { id: null, seq: 0 },
   turnstile: { widget: null, token: null },
 };
@@ -85,6 +90,7 @@ function holdNote(kind) {
 
 const allPlans = MERCHANTS.flatMap(merchant => merchant.plans.map(plan => ({ plan, merchant })));
 
+const FILTERS = ['f-q', 'f-region', 'f-use', 'f-route', 'f-max', 'f-ram'];
 function filters() {
   return {
     q: $('f-q').value.trim().toLowerCase(), region: $('f-region').value, use: $('f-use').value, route: $('f-route').value,
@@ -124,16 +130,27 @@ function renderPlans() {
     name: (a, b) => a.merchant.name.localeCompare(b.merchant.name, 'zh-CN') || price(a) - price(b),
   };
   rows.sort(sorters[f.sort] || sorters.price);
-  $('plan-body').innerHTML = view.planRows(rows, { currency: state.currency, fx: state.fx });
-  $('plan-status').textContent = `${rows.length} / ${allPlans.length} 个方案`;
   const merchants = MERCHANTS.filter(m => (!f.q || searchable(m).includes(f.q) || m.plans.some(plan => searchable(m, plan).includes(f.q))) && (!f.use || m.use === f.use))
     .sort((a, b) => (a.group === b.group ? a.name.localeCompare(b.name, 'zh-CN') : a.group === 'cn' ? -1 : 1));
-  $('merchant-grid').innerHTML = view.merchantCards(merchants, { counts: state.counts || {}, reviews: state.reviewSummary || {} });
+  $('plan-body').innerHTML = view.planRows(rows, { currency: state.currency, fx: state.fx, named: f.q ? merchants.length : 0 });
+  $('merchant-grid').innerHTML = view.merchantCards(merchants, { counts: state.counts || {}, reviews: state.reviewSummary || {}, currency: state.currency, fx: state.fx });
+  renderCatalogView(f, rows.length, merchants.length);
   for (const button of document.querySelectorAll('[data-cur]')) button.setAttribute('aria-pressed', String(button.dataset.cur === state.currency));
   const fx = state.fx;
   $('fx-note').textContent = state.fxLive === false
     ? `汇率读取失败，按 ${fx.date} 的 1 美元 = ${fx.rates.CNY} 元折算。`
     : `1 美元 = ${fx.rates.CNY} 元（${fx.date}）。`;
+}
+
+/** The plans or the merchants, each with only the filters that apply to it. The switch counts both, so a name without plans still shows up. */
+function renderCatalogView(f, plans, merchants) {
+  const onPlans = state.catalog === 'plans';
+  for (const button of document.querySelectorAll('.tools [data-catalog]')) button.setAttribute('aria-pressed', String(button.dataset.catalog === state.catalog));
+  for (const part of $('panel-catalog').querySelectorAll('[data-for]')) part.hidden = part.dataset.for !== state.catalog;
+  $('n-plans').textContent = plans; $('n-merchants').textContent = merchants;
+  const count = onPlans ? `${plans} / ${allPlans.length} 个方案` : `${merchants} / ${MERCHANTS.length} 个商家`;
+  $('plan-status').textContent = count; $('plan-count').textContent = count;
+  $('plan-note').hidden = !(f.q || f.use || (onPlans && (f.region || f.route || f.ram || f.max !== null)));
 }
 
 function renderStats() {
@@ -235,7 +252,7 @@ function updateYabsSubmit() {
   if (!state.yabs) return;
   const note = backendNote('vps-results', '跑分保存') || holdNote('yabs');
   $('yabs-submit').disabled = Boolean(note);
-  $('yabs-status').textContent = note || '提交时会附上左侧填写的商家、机房和套餐。';
+  $('yabs-status').textContent = note || '提交时会附上前面填写的商家、机房和套餐。';
 }
 
 async function submitYabs() {
@@ -323,7 +340,7 @@ async function openResult(id) {
   let body;
   if (record.kind === 'route') {
     const results = record.data?.results || [];
-    body = `${view.recordMeta(meta, merchantName)}<p class="sub">工具：${esc(record.data?.tool || '未标')}</p><div class="table-wrap"><table class="vps-table"><thead><tr><th>城市</th><th>运营商</th><th>线路</th><th>可信度</th><th>AS 路径</th><th class="num">跳数</th></tr></thead><tbody>${view.routeResultRows(results)}</tbody></table></div>`;
+    body = `${view.recordMeta(meta, merchantName)}<p class="sub">工具：${esc(record.data?.tool || '未标')}</p><div class="table-wrap"><table class="vps-table stack routes"><thead><tr><th>城市</th><th>运营商</th><th>线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">跳数</th></tr></thead><tbody>${view.routeResultRows(results)}</tbody></table></div>`;
   } else {
     body = view.benchDetail(record.data || {}, { meta, comparisons: comparisonsFor(record.data || {}, record.id), merchantName });
   }
@@ -372,7 +389,7 @@ function analyzeTrace() {
   state.trace = { results, direction, format: parsed.format, cityNote };
   const formatName = { backtrace: 'backtrace 输出', 'nexttrace-json': 'NextTrace JSON', 'nexttrace-ndjson': 'NextTrace 流式 JSON', 'mtr-json': 'MTR JSON', globalping: 'Globalping JSON', text: '文本追踪' }[parsed.format];
   $('trace-status').textContent = `识别为 ${formatName}，得到 ${results.length} 条结果。${probeOutbound ? '探针在国内，已按去程判定。' : ''}`;
-  $('trace-out').innerHTML = `<div class="table-wrap"><table class="vps-table"><thead><tr><th>城市</th><th>运营商</th><th>线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">应答跳数</th></tr></thead><tbody>${view.routeResultRows(results)}</tbody></table></div>${hopsHtml}`;
+  $('trace-out').innerHTML = `<div class="table-wrap"><table class="vps-table stack routes"><thead><tr><th>城市</th><th>运营商</th><th>线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">应答跳数</th></tr></thead><tbody>${view.routeResultRows(results)}</tbody></table></div>${hopsHtml}`;
   if (updateRouteSubmit()) $('route-submit-box').open = true;
 }
 
@@ -450,11 +467,11 @@ async function runProbe(type) {
     : '';
   const render = measurement => {
     if (seq !== state.gp.seq) return;
-    if (type === 'ping') { $('gp-out').innerHTML = `${caption}<div class="table-wrap"><table class="vps-table">${head}<tbody>${view.pingRows(measurement)}</tbody></table></div>`; return; }
+    if (type === 'ping') { $('gp-out').innerHTML = `${caption}<div class="table-wrap"><table class="vps-table stack pings">${head}<tbody>${view.pingRows(measurement)}</tbody></table></div>`; return; }
     const traces = fromGlobalping(measurement?.results || []) || [];
     const rows = traces.map(trace => ({ ...classifyTrace(trace, { direction: 'outbound', carrier: trace.carrier }), city: [trace.probe.city, trace.probe.state].filter(Boolean).join(' · ') }));
     const hops = traces.map(trace => `<details><summary>${esc([trace.probe.city, trace.probe.network].filter(Boolean).join(' · ') || '探针')} 的跳点（境外 → 国内）</summary>${view.hopList(traceRows(trace, { direction: 'outbound' }))}</details>`).join('');
-    $('gp-out').innerHTML = `${caption}<div class="table-wrap"><table class="vps-table"><thead><tr><th>探针</th><th>运营商</th><th>去程线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">应答跳数</th></tr></thead><tbody>${view.routeResultRows(rows)}</tbody></table></div>${hops}`;
+    $('gp-out').innerHTML = `${caption}<div class="table-wrap"><table class="vps-table stack routes"><thead><tr><th>探针</th><th>运营商</th><th>去程线路</th><th>可信度</th><th>AS 路径（境外 → 国内）</th><th class="num">应答跳数</th></tr></thead><tbody>${view.routeResultRows(rows)}</tbody></table></div>${hops}`;
   };
   const result = await api.runGlobalping(body, { signal: controller.signal, onUpdate: render });
   if (seq !== state.gp.seq) return;
@@ -500,9 +517,7 @@ async function loadReviews() {
     state.reviewSummary = result.data?.summary || {};
     state.reviewsFailed = false;
     renderStats();
-    const top = Object.entries(state.reviewSummary).sort((a, b) => b[1].count - a[1].count).slice(0, 8)
-      .map(([id, item]) => `<li><button type="button" class="linkish" data-review-pick="${esc(id)}">${esc(merchantName(id))}</button> <span class="sub-inline">${item.count} 条 · ${Number(item.rating).toFixed(1)} 分</span></li>`).join('');
-    $('rv-summary').innerHTML = top ? `<p class="small">评价最多的商家：</p><ul class="inline-list">${top}</ul>` : '<p class="muted small">还没有已公开的访客评价。</p>';
+    $('rv-summary').innerHTML = view.reviewTop(state.reviewSummary, merchantName);
   }
   $('rv-list').innerHTML = view.reviewItems(result.data?.reviews || [], merchantName) || '';
 }
@@ -627,7 +642,8 @@ function renderFeeds() {
   if (!data) return;
   const onlyMatched = $('feed-match').checked;
   const items = (data.items || []).filter(item => state.feeds.sources.has(item.source) && (!onlyMatched || matchMerchants(item.title).length));
-  $('feed-list').innerHTML = view.feedItems(items.slice(0, 120), matchMerchants);
+  $('feed-list').innerHTML = view.feedItems(items.slice(0, state.feeds.shown), matchMerchants);
+  $('feed-more').hidden = items.length <= state.feeds.shown;
   const failures = Object.entries(data.sources || {}).filter(([, info]) => !info.ok && !info.stale).map(([source]) => view.feedSourceNames[source] || source);
   const stale = Object.entries(data.sources || {}).filter(([, info]) => info.stale).map(([source]) => view.feedSourceNames[source] || source);
   $('feed-status').textContent = [`${items.length} 条`, failures.length ? `读取失败：${failures.join('、')}` : '', stale.length ? `使用缓存：${stale.join('、')}` : ''].filter(Boolean).join(' · ');
@@ -758,10 +774,17 @@ async function loadBackendState() {
 }
 
 function wire() {
-  for (const id of ['f-q', 'f-region', 'f-use', 'f-route', 'f-max', 'f-ram', 'f-sort']) $(id).addEventListener('input', renderPlans);
+  for (const id of [...FILTERS, 'f-sort']) $(id).addEventListener('input', renderPlans);
+  $('f-clear').addEventListener('click', () => { for (const id of FILTERS) $(id).value = ''; renderPlans(); $('f-q').focus(); });
   document.addEventListener('click', event => {
     const merchant = event.target.closest('[data-merchant]');
     if (merchant) { event.preventDefault(); location.hash = `m=${merchant.dataset.merchant}`; return; }
+    const list = event.target.closest('[data-catalog]');
+    if (list) {
+      state.catalog = list.dataset.catalog; renderPlans();
+      if (!list.isConnected) document.querySelector(`.tools [data-catalog="${state.catalog}"]`).focus(); // The link in the empty list goes away with it.
+      return;
+    }
     const cur = event.target.closest('[data-cur]');
     if (cur) { state.currency = cur.dataset.cur; store('egress-vps-currency', state.currency); renderPlans(); renderBoard(); return; }
     if (event.target.closest('[data-patrol]')) { if (state.backend?.ok) loadPatrol(); else loadBackendState(); return; }
@@ -771,7 +794,7 @@ function wire() {
     const pick = event.target.closest('[data-review-pick]');
     if (pick) { $('rv-merchant').value = pick.dataset.reviewPick; loadReviews(); return; }
     const source = event.target.closest('[data-source]');
-    if (source) { const set = state.feeds.sources; set.has(source.dataset.source) ? set.delete(source.dataset.source) : set.add(source.dataset.source); renderFeeds(); }
+    if (source) { const set = state.feeds.sources; set.has(source.dataset.source) ? set.delete(source.dataset.source) : set.add(source.dataset.source); state.feeds.shown = FEED_PAGE; renderFeeds(); }
   });
   $('merchant-dialog').addEventListener('close', closeMerchant);
   $('merchant-dialog').addEventListener('click', event => { if (event.target === $('merchant-dialog')) $('merchant-dialog').close(); });
@@ -798,7 +821,8 @@ function wire() {
   $('rv-merchant').addEventListener('input', () => { if ($('rv-merchant').value) $('rvf-merchant').value = $('rv-merchant').value; loadReviews(); });
   $('rv-form').addEventListener('submit', submitReview);
   $('rvf-body').addEventListener('input', updateCount);
-  $('feed-match').addEventListener('input', renderFeeds);
+  $('feed-match').addEventListener('input', () => { state.feeds.shown = FEED_PAGE; renderFeeds(); });
+  $('feed-more').addEventListener('click', () => { state.feeds.shown += FEED_PAGE; renderFeeds(); });
   window.addEventListener('hashchange', route);
 }
 
