@@ -792,9 +792,10 @@ const namesOf = m => [...new Set([m.name, ...(m.aliases || [])].map(alias => Str
 // A name that two merchants share cannot tell which one a title means, so it matches neither.
 const owners = new Map();
 for (const m of MERCHANTS) for (const key of new Set(namesOf(m).map(alias => alias.toLowerCase()))) owners.set(key, (owners.get(key) || 0) + 1);
-// Names that are everyday words (水牛 also begins 水牛城, 爬虫网站 holds 虫网, Crucial also makes SSDs), ordinary phrases (a solid
-// VPS) or terms of the trade (100TB of traffic, Layer7 protection) find their merchant in a search but prove nothing in a title.
-const EVERYDAY = new Set(['水牛', '富婆', '蘑菇', '奶爸', '派大星', '花卷', '虫网', '新网', '战国策', '跨境vps', 'solid vps', 'chicago vps', 'client vps', 'ciallo', 'crucial', 'godlike', '100tb', 'layer7']);
+// Names that are everyday words (水牛 also begins 水牛城, 爬虫网站 holds 虫网, 当云服务器 holds 当云, Crucial also makes SSDs), ordinary
+// phrases (a solid VPS) or terms of the trade (100TB of traffic, Layer7 protection) find their merchant in a search but prove
+// nothing in a title.
+const EVERYDAY = new Set(['水牛', '富婆', '蘑菇', '奶爸', '派大星', '花卷', '虫网', '新网', '战国策', '跨境vps', 'solid vps', 'chicago vps', 'client vps', 'crucial', 'godlike', '100tb', 'layer', 'layer7', '当云']);
 // Where a name starts or ends with a Latin letter or a digit, the word has to start or end there too: OVH家 does not name H家.
 // Chinese text runs straight on ("搬瓦工MEGABOX"), so a Chinese end can meet anything.
 const nameRe = name => new RegExp(`${/^[A-Za-z0-9]/.test(name) ? '(?<![A-Za-z0-9])' : ''}${escapeRe(name)}${/[A-Za-z0-9]$/.test(name) ? '(?![A-Za-z0-9])' : ''}`, 'i');
