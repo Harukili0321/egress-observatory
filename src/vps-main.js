@@ -111,7 +111,8 @@ const files = {
       for (const m of MERCHANTS) {
         profiles.set(m.id, {
           text: [searchText(m), ...m.plans.map(plan => searchText(null, plan))].join(' '),
-          offers: [...(m.locations || []), ...m.plans].map(item => ({ ccs: item.ccs || [item.cc], codes: Object.values(item.routes || {}) })),
+          // Without a known place the list stays empty, so no region matches it, 其他 included.
+          offers: [...(m.locations || []), ...m.plans].map(item => ({ ccs: item.ccs || (item.cc ? [item.cc] : []), codes: Object.values(item.routes || {}) })),
         });
       }
       fillRegions();
@@ -791,14 +792,15 @@ const namesOf = m => [...new Set([m.name, ...(m.aliases || [])].map(alias => Str
 // A name that two merchants share cannot tell which one a title means, so it matches neither.
 const owners = new Map();
 for (const m of MERCHANTS) for (const key of new Set(namesOf(m).map(alias => alias.toLowerCase()))) owners.set(key, (owners.get(key) || 0) + 1);
-// Nicknames that are everyday words (水牛 also begins 水牛城) find their merchant in a search but prove nothing in a title.
-const EVERYDAY = new Set(['水牛', '富婆', '蘑菇', '奶爸', '派大星', '花卷']);
-const matchers = MERCHANTS.flatMap(m => namesOf(m).map(alias => ({ m, alias })))
-  .filter(({ alias }) => owners.get(alias.toLowerCase()) === 1 && !EVERYDAY.has(alias))
-  .filter(({ alias }) => (/[一-龥]/.test(alias) ? alias.length >= 2 : alias.replace(/[^A-Za-z0-9]/g, '').length >= 3))
-  // Latin names must stand as whole words. Chinese text runs straight into Latin words ("搬瓦工MEGABOX"), so a Chinese alias
-  // matches anywhere.
-  .map(({ m, alias }) => ({ m, alias: alias.toLowerCase(), re: new RegExp(/[一-龥]/.test(alias) ? escapeRe(alias) : `(?<![A-Za-z0-9])${escapeRe(alias)}(?![A-Za-z0-9])`, 'i') }));
+// Names that are everyday words (水牛 also begins 水牛城, 爬虫网站 holds 虫网) or terms of the trade (100TB of traffic, Layer7
+// protection) find their merchant in a search but prove nothing in a title.
+const EVERYDAY = new Set(['水牛', '富婆', '蘑菇', '奶爸', '派大星', '花卷', '虫网', '100tb', 'layer7']);
+// Where a name starts or ends with a Latin letter or a digit, the word has to start or end there too: OVH家 does not name H家.
+// Chinese text runs straight on ("搬瓦工MEGABOX"), so a Chinese end can meet anything.
+const nameRe = name => new RegExp(`${/^[A-Za-z0-9]/.test(name) ? '(?<![A-Za-z0-9])' : ''}${escapeRe(name)}${/[A-Za-z0-9]$/.test(name) ? '(?![A-Za-z0-9])' : ''}`, 'i');
+const matchers = MERCHANTS.flatMap(m => namesOf(m).map(name => ({ m, alias: name.toLowerCase(), re: nameRe(name) })))
+  .filter(({ alias }) => owners.get(alias) === 1 && !EVERYDAY.has(alias))
+  .filter(({ alias }) => (/[一-龥]/.test(alias) ? alias.length >= 2 : alias.replace(/[^a-z0-9]/g, '').length >= 3));
 /**
  * Every merchant a title names (a post can compare several), at most three. A name inside a longer one that also matches
  * does not count: 阿里云国际 is not 阿里云.

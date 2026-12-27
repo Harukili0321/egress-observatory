@@ -17,6 +17,19 @@ export function link(url, label, { cls = '' } = {}) {
 export const pill = (label, tone = 'muted', title = '') => `<span class="pill pill-${tone}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</span>`;
 const TIER_TONE = { premium: 'good', better: 'warn', ordinary: 'muted', unknown: 'muted' };
 export const routePill = code => pill(ROUTE_LABELS[code] || code, TIER_TONE[routeTier(code)]);
+/**
+ * The claimed routes of a plan or a site ({ ct, cu, cm } → code), one pill per route. A label names the network the route runs
+ * on; when other carriers are sent over it too, the pill also says whose traffic that is: 三网 · 联通 4837.
+ */
+function routePills(routes) {
+  const users = new Map();
+  for (const [key, code] of Object.entries(routes || {})) if (code) users.set(code, [...(users.get(code) || []), key]);
+  return [...users].map(([code, keys]) => {
+    if (keys.length === 1 && code.startsWith(`${keys[0]}_`)) return routePill(code);
+    const who = keys.length === 3 ? '三网' : keys.map(key => CARRIERS[key.toUpperCase()]).join('、');
+    return pill(`${who} · ${ROUTE_LABELS[code] || code}`, TIER_TONE[routeTier(code)]);
+  });
+}
 export const unknown = (label = '未核实') => `<span class="unknown">${esc(label)}</span>`;
 
 const SYMBOL = { CNY: '¥', USD: '$', EUR: '€', HKD: 'HK$', JPY: '¥', GBP: '£', SGD: 'S$', KRW: '₩', CAD: 'C$', AUD: 'A$' };
@@ -68,7 +81,7 @@ export function planRows(rows, { currency, fx, withMerchant = true, named = 0 })
   return rows.map(({ plan, merchant }) => {
     const value = convert(monthly(plan), plan.price.currency, currency, fx);
     const tags = [
-      plan.stock === false ? pill('观察时缺货', 'muted') : '', plan.free ? pill('免费额度', 'good') : '', ...Object.values(plan.routes || {}).map(routePill),
+      plan.stock === false ? pill('观察时缺货', 'muted') : '', plan.free ? pill('免费额度', 'good') : '', ...routePills(plan.routes),
     ].filter(Boolean).join(' ');
     // A plan read before the date under the list carries its own.
     const sub = [plan.where, plan.read ? `${plan.read} 读取` : ''].filter(Boolean).join(' · ');
@@ -145,7 +158,7 @@ export function merchantDialog(m) {
     ['实名要求', esc(m.kyc || '')],
     ['工单响应', esc(m.support || '')],
   ].map(([name, value]) => [name, value || unknown('—')]);
-  const locations = (m.locations || []).map(loc => `<li><span>${esc([loc.city, loc.cc && placeName(loc.cc)].filter(Boolean).join(' · ') || '未标城市')}${loc.dc ? ` <span class="sub-inline">${esc(loc.dc)}</span>` : ''}</span><span>${loc.routes ? Object.values(loc.routes).map(routePill).join(' ') : '<span class="faint">未宣称</span>'}${loc.source ? ` ${link(loc.source, '出处')}` : ''}</span></li>`).join('');
+  const locations = (m.locations || []).map(loc => `<li><span>${esc([loc.city, loc.cc && placeName(loc.cc)].filter(Boolean).join(' · ') || '未标城市')}${loc.dc ? ` <span class="sub-inline">${esc(loc.dc)}</span>` : ''}</span><span>${loc.routes ? routePills(loc.routes).join(' ') : '<span class="faint">未宣称</span>'}${loc.source ? ` ${link(loc.source, '出处')}` : ''}</span></li>`).join('');
   const notes = (m.notes || []).map(note => `<li>${esc(note)}</li>`).join('');
   const incidents = (m.incidents || []).map(item => `<li><span class="sub-inline">${esc(item.date)}</span> ${esc(item.text)} ${link(item.url, '原帖')}</li>`).join('');
   const search = encodeURIComponent(m.aliases?.find(alias => /[一-龥]/.test(alias)) || m.name);
