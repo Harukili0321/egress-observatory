@@ -158,12 +158,13 @@ export const chinaLocations = (carriers, limit) => CHINA_PROBES.filter(item => c
 // ---------- Exchange rates ----------
 
 /** Covers every currency data/vps-plans.json is priced in. FALLBACK_FX in vps-catalog.js holds the same set. */
-const FX_SYMBOLS = ['CNY', 'EUR', 'HKD', 'JPY', 'GBP', 'SGD', 'KRW', 'CAD', 'AUD', 'INR', 'IDR', 'PLN', 'TRY'];
+const FX_SYMBOLS = ['CNY', 'EUR', 'HKD', 'JPY', 'GBP', 'SGD', 'KRW', 'CAD', 'AUD', 'INR', 'IDR', 'PLN', 'TRY', 'TWD', 'NZD', 'BRL', 'VND', 'THB', 'RUB', 'CZK'];
 
-/** Latest ECB reference rates with USD base, or null. */
+/** Latest central bank reference rates with USD base, or null. Each rate comes with its own date; the page shows the CNY one. */
 export async function getRates(signal) {
-  const result = await request(`https://api.frankfurter.dev/v1/latest?base=USD&symbols=${FX_SYMBOLS.join(',')}`, { signal, timeout: 8000 });
-  const rates = result.data?.rates;
-  if (!result.ok || !rates || !FX_SYMBOLS.every(symbol => Number(rates[symbol]) > 0)) return null;
-  return { date: String(result.data.date || '').slice(0, 10) || null, source: 'Frankfurter（欧洲央行参考汇率）', base: 'USD', rates: { USD: 1, ...rates } };
+  const result = await request(`https://api.frankfurter.dev/v2/rates?base=USD&quotes=${FX_SYMBOLS.join(',')}`, { signal, timeout: 8000 });
+  if (!result.ok || !Array.isArray(result.data)) return null;
+  const rates = Object.fromEntries(result.data.map(item => [item.quote, item.rate]));
+  if (!FX_SYMBOLS.every(symbol => Number(rates[symbol]) > 0)) return null;
+  return { date: result.data.find(item => item.quote === 'CNY').date, source: 'Frankfurter（各国央行参考汇率）', base: 'USD', rates: { USD: 1, ...rates } };
 }

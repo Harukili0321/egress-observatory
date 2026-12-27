@@ -242,7 +242,8 @@ export function install() {
     if (url.origin === location.origin) return realFetch(input, init);
     if (url.hostname === 'api.globalping.io') return globalping(url, method, init.body, scenario);
     if (url.hostname === 'api.frankfurter.dev') {
-      return json(200, { amount: 1, base: 'USD', date: '2026-12-15', rates: { AUD: 1.542, CAD: 1.442, CNY: 6.692, EUR: 0.92989, GBP: 0.77681, HKD: 7.833, IDR: 18429, INR: 92.89, JPY: 161.87, KRW: 1325.38, PLN: 4.1368, SGD: 1.2989, TRY: 51.604 } });
+      const rates = { AUD: 1.5358, BRL: 5.653, CAD: 1.4355, CNY: 6.6864, CZK: 22.884, EUR: 0.93499, GBP: 0.78209, HKD: 7.8442, IDR: 18426, INR: 92.8, JPY: 161.97, KRW: 1336.47, NZD: 1.8561, PLN: 4.1408, RUB: 82.11, SGD: 1.2995, THB: 33.994, TRY: 51.583, TWD: 33.052, VND: 26016 };
+      return json(200, Object.entries(rates).map(([quote, rate]) => ({ date: '2026-12-27', base: 'USD', quote, rate })));
     }
     if (url.pathname === '/health' || url.pathname.startsWith('/v1/vps/')) return backend(url, method, scenario);
     console.warn('[mock] 没有对应的 fixture：', url.href);
