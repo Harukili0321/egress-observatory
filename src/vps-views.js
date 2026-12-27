@@ -3,7 +3,7 @@
  */
 import { esc, maskIP } from './util.js';
 import { USES } from './vps-catalog.js';
-import { CARRIERS, ROUTE_LABELS, CONFIDENCE_LABELS, routeTier, carrierOfCode, carrierOfAsn, cityName } from './vps-route.js';
+import { CARRIERS, ROUTE_CODES, ROUTE_LABELS, CONFIDENCE_LABELS, routeTier, carrierOfCode, carrierOfAsn, cityName } from './vps-route.js';
 import { formatKBps, formatIops, formatMbps, formatMiB, formatYabsTime } from './vps-bench.js';
 
 // ---------- Small helpers ----------
@@ -17,6 +17,19 @@ export function link(url, label, { cls = '' } = {}) {
 export const pill = (label, tone = 'muted', title = '') => `<span class="pill pill-${tone}"${title ? ` title="${esc(title)}"` : ''}>${esc(label)}</span>`;
 const TIER_TONE = { premium: 'good', better: 'warn', ordinary: 'muted', unknown: 'muted' };
 export const routePill = code => pill(ROUTE_LABELS[code] || code, TIER_TONE[routeTier(code)]);
+/**
+ * The claimed routes of a plan or a site ({ ct, cu, cm } → code), one pill per route. A label names the network the route runs
+ * on; when other carriers are sent over it too, the pill also says whose traffic that is: 三网 · 联通 4837.
+ */
+function routePills(routes) {
+  const users = new Map();
+  for (const [key, code] of Object.entries(routes || {})) if (code) users.set(code, [...(users.get(code) || []), key]);
+  return [...users].map(([code, keys]) => {
+    if (keys.length === 1 && code.startsWith(`${keys[0]}_`)) return routePill(code);
+    const who = keys.length === 3 ? '三网' : keys.map(key => CARRIERS[key.toUpperCase()]).join('、');
+    return pill(`${who} · ${ROUTE_LABELS[code] || code}`, TIER_TONE[routeTier(code)]);
+  });
+}
 export const unknown = (label = '未核实') => `<span class="unknown">${esc(label)}</span>`;
 
 const SYMBOL = { CNY: '¥', USD: '$', EUR: '€', HKD: 'HK$', JPY: '¥', GBP: '£', SGD: 'S$', KRW: '₩', CAD: 'C$', AUD: 'A$' };
@@ -53,7 +66,8 @@ export const dateOnly = value => {
 };
 
 const ram = mb => (Number.isFinite(mb) ? (mb >= 1024 ? `${+(mb / 1024).toFixed(1)} GB` : `${mb} MB`) : '—');
-const traffic = gb => (Number.isFinite(gb) ? (gb >= 1000 ? `${+(gb / 1000).toFixed(1)} TB` : `${gb} GB`) : '—');
+/** -1 is a plan sold as unmetered. */
+const traffic = gb => (Number.isFinite(gb) ? (gb < 0 ? '不限' : gb >= 1000 ? `${+(gb / 1000).toFixed(1)} TB` : `${gb} GB`) : '—');
 const port = mbps => (Number.isFinite(mbps) ? (mbps >= 1000 ? `${+(mbps / 1000).toFixed(1)} Gbps` : `${mbps} Mbps`) : '—');
 
 /** Name over value, in columns. Values are HTML. */
@@ -67,11 +81,13 @@ export function planRows(rows, { currency, fx, withMerchant = true, named = 0 })
   return rows.map(({ plan, merchant }) => {
     const value = convert(monthly(plan), plan.price.currency, currency, fx);
     const tags = [
-      plan.stock === false ? pill('观察时缺货', 'muted') : '', plan.free ? pill('免费额度', 'good') : '', ...Object.values(plan.routes || {}).map(routePill),
+      plan.stock === false ? pill('观察时缺货', 'muted') : '', plan.free ? pill('免费额度', 'good') : '', ...routePills(plan.routes),
     ].filter(Boolean).join(' ');
+    // A plan read before the date under the list carries its own.
+    const sub = [plan.where, plan.read ? `${plan.read} 读取` : ''].filter(Boolean).join(' · ');
     return `<tr>
       ${withMerchant ? `<td class="c-merchant"><button type="button" class="linkish" data-merchant="${esc(merchant.id)}">${esc(merchant.name)}</button><div class="sub">${esc(USES[merchant.use] || '')}</div></td>` : ''}
-      <td class="c-plan">${esc(plan.name)}${tags ? ` <span class="tags">${tags}</span>` : ''}${plan.where ? `<div class="sub">${esc(plan.where)}</div>` : ''}</td>
+      <td class="c-plan">${esc(plan.name)}${tags ? ` <span class="tags">${tags}</span>` : ''}${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</td>
       <td class="num spec" data-label="CPU">${Number.isFinite(plan.vcpu) ? `${plan.vcpu} 核` : '—'}</td>
       <td class="num spec" data-label="内存">${ram(plan.ramMB)}</td>
       <td class="num spec" data-label="硬盘">${Number.isFinite(plan.diskGB) ? `${plan.diskGB} GB${plan.disk ? ` <span class="sub-inline">${esc(plan.disk)}</span>` : ''}` : '—'}</td>
@@ -82,40 +98,57 @@ export function planRows(rows, { currency, fx, withMerchant = true, named = 0 })
   }).join('');
 }
 
+/** The regions the filter names one by one; lists of places start with them. */
+export const MAIN_REGIONS = ['HK', 'JP', 'SG', 'KR', 'TW', 'US'];
 const PLACES = new Intl.DisplayNames('zh-CN', { type: 'region' });
-const placeName = cc => ({ HK: '香港', TW: '台湾', MO: '澳门' })[cc] || PLACES.of(cc);
-/** Countries and regions a merchant has sites in, the first four by name. */
-function places(m) {
-  const names = [...new Set((m.locations || []).map(loc => loc.cc).filter(cc => /^[A-Z]{2}$/.test(cc || '')))].map(placeName);
-  return names.length > 4 ? `${names.slice(0, 4).join('、')}等 ${names.length} 地` : names.join('、');
+export const placeName = cc => ({ HK: '香港', TW: '台湾', MO: '澳门' })[cc] || PLACES.of(cc);
+/** Countries and regions a merchant has sites or plans in. */
+export function countries(m) {
+  const found = new Set([...(m.locations || []).map(loc => loc.cc), ...m.plans.flatMap(plan => plan.ccs || [])].filter(cc => /^[A-Z]{2}$/.test(cc || '')));
+  return [...MAIN_REGIONS.filter(cc => found.has(cc)), ...[...found].filter(cc => !MAIN_REGIONS.includes(cc))];
 }
-/** Lowest monthly price among the merchant's paid plans, leaving out the ones seen out of stock. */
-function lowest(m, currency, fx) {
+/** Routes a merchant claims for its sites or plans, the premium ones first. */
+export function claimedRoutes(m) {
+  const codes = new Set([...(m.locations || []), ...m.plans].flatMap(item => Object.values(item.routes || {})));
+  return Object.keys(TIER_TONE).flatMap(tier => ROUTE_CODES.filter(code => codes.has(code) && routeTier(code) === tier));
+}
+/** Aliases that say more than the name does: 搬瓦工 for BandwagonHost, not "DMIT Inc" for DMIT. */
+export function otherNames(m) {
+  const plain = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const name = plain(m.name);
+  return (m.aliases || []).filter(alias => !name.includes(plain(alias)) && !plain(alias).includes(name));
+}
+/** Lowest monthly price among the merchant's paid plans, leaving out the ones seen out of stock; null without one. */
+export function lowest(m, currency, fx) {
   const prices = m.plans.filter(plan => !plan.free && plan.stock !== false).map(plan => convert(monthly(plan), plan.price.currency, currency, fx)).filter(Number.isFinite);
-  return prices.length ? money(Math.min(...prices), currency) : '';
+  return prices.length ? Math.min(...prices) : null;
 }
 
 export function merchantCards(merchants, { counts = {}, reviews = {}, currency, fx }) {
   if (!merchants.length) return '<li class="empty">没有符合条件的商家。</li>';
   return merchants.map(m => {
-    const claims = [...new Set((m.locations || []).flatMap(loc => Object.values(loc.routes || {})))];
+    const names = countries(m).map(placeName);
+    const where = names.length > 4 ? `${names.slice(0, 4).join('、')}等 ${names.length} 地` : names.join('、');
+    const claims = claimedRoutes(m);
     const c = counts[m.id] || {}; const r = reviews[m.id];
-    const held = [m.plans.length ? `${m.plans.length} 个套餐` : '', c.yabs ? `${c.yabs} 份跑分` : '', c.route ? `${c.route} 份线路` : '',
+    const held = [m.plans.length ? `${m.plans.length} 个套餐${m.plans.every(plan => plan.stock === false) ? '（均缺货）' : ''}` : '未收录套餐',
+      m.articles?.length ? `${m.articles.length} 篇测评` : '', c.yabs ? `${c.yabs} 份跑分` : '', c.route ? `${c.route} 份线路` : '',
       r?.count ? `${r.count} 条评价 ${r.rating?.toFixed?.(1) ?? r.rating} 分` : ''].filter(Boolean).map(text => `<span>${esc(text)}</span>`).join(' · ');
-    const where = places(m); const from = lowest(m, currency, fx);
+    const from = lowest(m, currency, fx); const aliases = otherNames(m).slice(0, 2);
     return `<li><button type="button" class="merchant-card" data-merchant="${esc(m.id)}">
       <span class="mc-head"><strong>${esc(m.name)}</strong><span class="sub">${esc(USES[m.use] || '')}</span></span>
-      ${m.aliases?.length ? `<span class="sub">${esc(m.aliases.slice(0, 2).join(' / '))}</span>` : ''}
+      ${aliases.length ? `<span class="sub">${esc(aliases.join(' / '))}</span>` : ''}
       ${where ? `<span class="mc-where">${esc(where)}</span>` : ''}
       ${claims.length ? `<span class="tags">${claims.map(routePill).join(' ')}</span>` : ''}
-      ${held || from ? `<span class="mc-foot"><span class="sub">${held}</span>${from ? `<b>${esc(from)}<i>/月起</i></b>` : ''}</span>` : ''}
+      <span class="mc-foot"><span class="sub">${held}</span>${from === null ? '' : `<b>${esc(money(from, currency))}<i>/月起</i></b>`}</span>
     </button></li>`;
   }).join('');
 }
 
 const PAY = { alipay: '支付宝', wechat: '微信', paypal: 'PayPal', card: '信用卡', crypto: '加密货币', unionpay: '银联' };
 
-export function merchantDialog(m, { currency, fx, visitor }) {
+/** The dialog of one merchant. The page fills #dlg-plans, #dlg-visitor and #dlg-articles as their data comes in. */
+export function merchantDialog(m) {
   // A fact that was not found keeps its row: a missing 实名要求 must not read as "none required".
   const info = [
     ['官网', m.website ? link(m.website, new URL(m.website).hostname) : ''],
@@ -125,14 +158,9 @@ export function merchantDialog(m, { currency, fx, visitor }) {
     ['实名要求', esc(m.kyc || '')],
     ['工单响应', esc(m.support || '')],
   ].map(([name, value]) => [name, value || unknown('—')]);
-  const locations = (m.locations || []).map(loc => `<li><span>${esc([loc.city, loc.cc].filter(Boolean).join(' · ') || '未标城市')}${loc.dc ? ` <span class="sub-inline">${esc(loc.dc)}</span>` : ''}</span><span>${loc.routes ? Object.values(loc.routes).map(routePill).join(' ') : '<span class="faint">未宣称</span>'}${loc.source ? ` ${link(loc.source, '出处')}` : ''}</span></li>`).join('');
-  const plans = m.plans.length
-    ? `<div class="table-wrap"><table class="vps-table compact stack plans plans-own"><thead><tr><th>方案</th><th class="num">CPU</th><th class="num">内存</th><th class="num">硬盘</th><th class="num">流量 / 月</th><th class="num">端口</th><th class="num">月价</th></tr></thead><tbody>${planRows(m.plans.map(plan => ({ plan, merchant: m })), { currency, fx, withMerchant: false })}</tbody></table></div>`
-    : '';
+  const locations = (m.locations || []).map(loc => `<li><span>${esc([loc.city, loc.cc && placeName(loc.cc)].filter(Boolean).join(' · ') || '未标城市')}${loc.dc ? ` <span class="sub-inline">${esc(loc.dc)}</span>` : ''}</span><span>${loc.routes ? routePills(loc.routes).join(' ') : '<span class="faint">未宣称</span>'}${loc.source ? ` ${link(loc.source, '出处')}` : ''}</span></li>`).join('');
   const notes = (m.notes || []).map(note => `<li>${esc(note)}</li>`).join('');
   const incidents = (m.incidents || []).map(item => `<li><span class="sub-inline">${esc(item.date)}</span> ${esc(item.text)} ${link(item.url, '原帖')}</li>`).join('');
-  const links = [...(m.reviewSites || []).map(site => `<li>${link(site.url, `${site.name} 商家页`)}</li>`),
-    ...(m.links || []).map(item => `<li>${link(item.url, item.title || item.site)} <span class="sub-inline">${esc([item.site, item.date].filter(Boolean).join(' · '))}</span></li>`)].join('');
   const search = encodeURIComponent(m.aliases?.find(alias => /[一-龥]/.test(alias)) || m.name);
   return `
     <header class="dlg-head">
@@ -141,14 +169,36 @@ export function merchantDialog(m, { currency, fx, visitor }) {
     </header>
     ${facts(info)}
     ${locations ? `<h3>机房与宣称线路</h3><ul class="loc-list">${locations}</ul>` : ''}
-    ${plans ? `<h3>套餐</h3>${plans}` : ''}
+    <h3>套餐</h3>
+    <div id="dlg-plans"></div>
     ${notes ? `<h3>说明</h3><ul class="bullets">${notes}</ul>` : ''}
     ${incidents ? `<h3>用户反馈事件</h3><ul class="bullets">${incidents}</ul>` : ''}
     <h3>访客数据</h3>
-    <div id="dlg-visitor">${visitor || '<p class="muted small">读取中…</p>'}</div>
-    <h3>社区与第三方测评</h3>
-    ${links ? `<ul class="bullets">${links}</ul>` : ''}
+    <div id="dlg-visitor"><p class="muted small">读取中…</p></div>
+    <h3>第三方测评</h3>
+    <div id="dlg-articles"></div>
     <p class="small">搜索：${link(`https://www.nodeseek.com/search?q=${search}`, 'NodeSeek')} · ${link(`https://lowendtalk.com/search?Search=${encodeURIComponent(m.name)}`, 'LowEndTalk')} · ${link(`https://www.v2ex.com/go/vps`, 'V2EX VPS 节点')}</p>`;
+}
+
+/** The start of a list in the dialog, with a button for the rest of it. */
+function opening(name, list, size, full, unit) {
+  const rest = !full && list.length > size;
+  return { part: rest ? list.slice(0, size) : list, more: rest ? `<button type="button" class="link-btn" data-full="${name}">显示全部 ${list.length} ${unit}</button>` : '' };
+}
+
+/** The merchant's own order, with the plans seen out of stock at the end. */
+export function dialogPlans(m, { currency, fx, full }) {
+  if (!m.plans.length) return '<p class="muted small">没有收录套餐，原因见说明。</p>';
+  const plans = [...m.plans].sort((a, b) => (a.stock === false) - (b.stock === false));
+  const { part, more } = opening('plans', plans, 12, full, '个套餐');
+  return `<div class="table-wrap"><table class="vps-table compact stack plans plans-own"><thead><tr><th>方案</th><th class="num">CPU</th><th class="num">内存</th><th class="num">硬盘</th><th class="num">流量 / 月</th><th class="num">端口</th><th class="num">月价</th></tr></thead><tbody>${planRows(part.map(plan => ({ plan, merchant: m })), { currency, fx, withMerchant: false })}</tbody></table></div>${more}`;
+}
+
+export function dialogArticles(m, { full }) {
+  const { part, more } = opening('articles', m.articles, 8, full, '篇');
+  const items = [...(m.reviewSites || []).map(site => `<li>${link(site.url, `${site.name} 商家页`)}</li>`),
+    ...part.map(item => `<li>${link(item.url, item.title)} <span class="sub-inline">${esc([item.site, articleDate(item)].filter(Boolean).join(' · '))}</span></li>`)];
+  return items.length ? `<ul class="bullets">${items.join('')}</ul>${more}` : '<p class="muted small">没有收录第三方测评。</p>';
 }
 
 /**
@@ -367,15 +417,25 @@ export function reviewItems(reviews, merchantName) {
   }).join('')}</ul>`;
 }
 
+/** Dates worked out from a post's number are only good to the month. */
+const articleDate = item => (item.date ? `${item.approx ? '约 ' : ''}${item.date}` : '');
+/** The sources of the collected reviews with how many each has among `items`. */
+export function siteChips(sites, items, picked) {
+  const chip = (site, label, count) => `<button type="button" class="nb-chip" data-site="${esc(site)}" aria-pressed="${site === picked}"${count || site === picked ? '' : ' disabled'}>${esc(label)}<span>${count}</span></button>`;
+  return chip('', '全部', items.length) + sites.map(site => chip(site, site, items.filter(item => item.site === site).length)).join('');
+}
+const namedMerchants = merchants => merchants.slice(0, 3).map(m => ` <button type="button" class="linkish small" data-merchant="${esc(m.id)}">${esc(m.name)}</button>`).join('');
+export function articleItems(items) {
+  if (!items.length) return '<li class="empty">没有符合条件的测评。</li>';
+  return items.map(item => `<li><span class="feed-src">${esc(item.site)}</span><p>${link(item.url, item.title)}${namedMerchants(item.merchants)}</p><span class="feed-time">${esc(articleDate(item))}</span></li>`).join('');
+}
+
 const SOURCE_NAMES = { let: 'LowEndTalk', nodeseek: 'NodeSeek', v2ex: 'V2EX', meowvps: 'MeowVPS' };
 /** "12-26 16:34" for this year's posts, the date for older ones. Beijing time. */
 const postTime = iso => { const text = beijingTime(iso); return text.slice(0, 4) === beijingTime(new Date()).slice(0, 4) ? text.slice(5) : text.slice(0, 10); };
 export function feedItems(items, matcher) {
   if (!items.length) return '<li class="empty">没有符合条件的动态。</li>';
-  return items.map(item => {
-    const buttons = matcher(item.title).map(m => ` <button type="button" class="linkish small" data-merchant="${esc(m.id)}">${esc(m.name)}</button>`).join('');
-    return `<li><span class="feed-src">${esc(SOURCE_NAMES[item.source] || item.source)}</span><p>${link(item.url, item.title)}${buttons}</p><span class="feed-time">${esc(item.published ? postTime(item.published) : '')}</span></li>`;
-  }).join('');
+  return items.map(item => `<li><span class="feed-src">${esc(SOURCE_NAMES[item.source] || item.source)}</span><p>${link(item.url, item.title)}${namedMerchants(matcher(item.title))}</p><span class="feed-time">${esc(item.published ? postTime(item.published) : '')}</span></li>`).join('');
 }
 export const feedSourceNames = SOURCE_NAMES;
 export const carrierOf = carrierOfCode;

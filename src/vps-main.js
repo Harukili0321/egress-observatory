@@ -1,6 +1,6 @@
 /**
  * VPS page entry: plan catalog, YABS submission and results, return-route classification, Globalping probes from
- * China, visitor reviews and community feeds.
+ * China, visitor reviews, collected third-party reviews and community feeds.
  * Hash routes: #plans (node board) #catalog #bench #route #reviews #n=<node> #m=<merchant> #r=<result>.
  */
 import { mock } from './vps-mock.js';
@@ -18,8 +18,7 @@ const byId = new Map(MERCHANTS.map(m => [m.id, m]));
 const merchantName = id => byId.get(id)?.name || id || '未标商家';
 const TABS = ['plans', 'catalog', 'bench', 'route', 'reviews'];
 const RESULT_ID = /^[abcdefghjkmnpqrstuvwxyz23456789]{10}$/;
-const EU = new Set(['DE', 'NL', 'FR', 'GB', 'FI', 'AT', 'PL', 'DK', 'LU', 'BG', 'ES', 'IT', 'SE', 'CH', 'IE', 'CZ', 'EE', 'NO', 'BE', 'PT', 'RO', 'LT', 'LV']);
-const MAIN_REGIONS = new Set(['HK', 'JP', 'SG', 'KR', 'TW', 'US']);
+const EU = new Set(['AD', 'AL', 'AT', 'BA', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI', 'FR', 'GB', 'GR', 'HR', 'HU', 'IE', 'IS', 'IT', 'LI', 'LT', 'LU', 'LV', 'MC', 'MD', 'ME', 'MK', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'RS', 'RU', 'SE', 'SI', 'SK', 'UA', 'XK']);
 const REPORT_URL = [
   /^https:\/\/nodequality\.com\/r\/[A-Za-z0-9_-]{4,64}$/,
   /^https:\/\/browser\.geekbench\.com\/v[4-7]\/cpu\/[0-9]{1,12}$/,
@@ -29,16 +28,17 @@ const REPORT_URL = [
   /^https:\/\/harukili0321\.github\.io\/egress-observatory\/vps\.html#r=[abcdefghjkmnpqrstuvwxyz23456789]{10}$/,
 ];
 
-/** Community posts listed at a time; the backend returns up to a few hundred. */
+/** Rows drawn at a time in each long list; 加载更多 adds as many again. */
 const FEED_PAGE = 20;
+const CATALOG_PAGE = { plans: 50, merchants: 60 };
 
 const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
 const store = (key, value) => { try { localStorage.setItem(key, value); } catch { /* private mode */ } };
 
 const state = {
   tab: null,
-  // What the catalog tab lists: plans or merchants.
-  catalog: 'plans',
+  // What the catalog tab lists (plans or merchants), and how many of each are drawn.
+  catalog: 'plans', shown: { ...CATALOG_PAGE },
   fx: FALLBACK_FX, fxLive: null,
   currency: stored('egress-vps-currency') === 'USD' ? 'USD' : 'CNY',
   backend: null,
@@ -56,8 +56,10 @@ const state = {
   trace: null,
   gp: { controller: null, seq: 0, unblock: null },
   reviews: { seq: 0, loaded: false },
+  articles: { merchant: '', site: '', shown: FEED_PAGE },
   feeds: { data: null, seq: 0, shown: FEED_PAGE, sources: new Set(['let', 'nodeseek', 'v2ex', 'meowvps']) },
-  dialog: { id: null, seq: 0 },
+  // full: the lists of the open dialog that the reader asked to see whole.
+  dialog: { id: null, seq: 0, full: new Set() },
   turnstile: { widget: null, token: null },
 };
 
@@ -86,71 +88,190 @@ function holdNote(kind) {
   return `请求太频繁，已暂停，约 ${Math.ceil((hold.until - Date.now()) / 60000)} 分钟后可再试。`;
 }
 
+// ---------- Data files ----------
+
+const FILE_TIMEOUT = 20000;
+let allPlans = [];
+let allArticles = [];
+/** Where the collected reviews come from, the largest source first. */
+let articleSites = [];
+/** What the merchant list filters on: id → { text, offers }, an offer being a site or a plan as { ccs, codes }. */
+const profiles = new Map();
+
+/**
+ * The plans and the collected reviews are too large to come with the page, so each file is read when a view first needs
+ * it. Reading gives every merchant its `plans` and `articles`; the views say 读取中 or 读取失败 until then.
+ */
+const files = {
+  plans: {
+    path: './data/vps-plans.json', ready: false, failed: false, read: null,
+    use(data) {
+      for (const m of MERCHANTS) m.plans = data.merchants[m.id] || [];
+      allPlans = MERCHANTS.flatMap(merchant => merchant.plans.map(plan => ({ plan, merchant, text: searchText(merchant, plan) })));
+      for (const m of MERCHANTS) {
+        profiles.set(m.id, {
+          text: [searchText(m), ...m.plans.map(plan => searchText(null, plan))].join(' '),
+          // Without a known place the list stays empty, so no region matches it, 其他 included.
+          offers: [...(m.locations || []), ...m.plans].map(item => ({ ccs: item.ccs || (item.cc ? [item.cc] : []), codes: Object.values(item.routes || {}) })),
+        });
+      }
+      fillRegions();
+    },
+  },
+  articles: {
+    path: './data/vps-reviews.json', ready: false, failed: false, read: null,
+    use(data) {
+      for (const m of MERCHANTS) m.articles = [];
+      allArticles = data.items.map(item => ({ ...item, merchants: item.merchants.map(id => byId.get(id)).filter(Boolean) }))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      for (const item of allArticles) {
+        item.text = [item.title, item.site, ...item.merchants.map(m => searchText(m))].join(' ').toLowerCase();
+        for (const m of item.merchants) m.articles.push(item);
+      }
+      const size = new Map();
+      for (const { site } of allArticles) size.set(site, (size.get(site) || 0) + 1);
+      articleSites = [...size.keys()].sort((a, b) => size.get(b) - size.get(a));
+      fillArticleMerchants();
+    },
+  },
+};
+
+/** Settles once the file is in or its read has failed. After a failure the next call reads it again. */
+function load(name) {
+  const file = files[name];
+  file.read ||= (async () => {
+    file.failed = false;
+    try {
+      const response = await fetch(file.path, { cache: 'no-cache', signal: AbortSignal.timeout(FILE_TIMEOUT) });
+      if (!response.ok) throw new Error(String(response.status));
+      file.use(await response.json());
+      file.ready = true;
+    } catch { file.failed = true; file.read = null; }
+  })();
+  return file.read;
+}
+/** Draw a view now, and again once the files it needs are in. */
+async function drawWith(names, draw) {
+  const reads = names.filter(name => !files[name].ready).map(load);
+  draw();
+  if (!reads.length) return;
+  await Promise.all(reads);
+  draw();
+}
+/** Read a file again after a failure, for every view on screen that shows it. */
+function reloadFile(name) {
+  if (state.tab === 'catalog') openCatalog();
+  if (state.tab === 'reviews') openArticles();
+  if (state.dialog.id) openDialogList(name);
+}
+const readNote = (name, what) => (files[name].failed ? `${what}读取失败。<button type="button" class="link-btn" data-file="${name}">重新读取</button>` : `正在读取${what}…`);
+
 // ---------- Catalog ----------
 
-const allPlans = MERCHANTS.flatMap(merchant => merchant.plans.map(plan => ({ plan, merchant })));
+const nameOrder = new Map([...MERCHANTS].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')).map((m, index) => [m.id, index]));
+const byName = (a, b) => nameOrder.get(a.id) - nameOrder.get(b.id);
+/** Lower-case text a search runs on: names of the merchant, the plan, its places and their countries. */
+function searchText(merchant, plan) {
+  return [merchant?.id, merchant?.name, ...(merchant?.aliases || []), plan?.name, plan?.where, ...(plan?.ccs || []).map(view.placeName), plan?.free ? '免费额度' : '']
+    .filter(Boolean).join(' ').toLowerCase();
+}
 
 const FILTERS = ['f-q', 'f-region', 'f-use', 'f-route', 'f-max', 'f-ram'];
+const terms = id => $(id).value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 function filters() {
   return {
-    q: $('f-q').value.trim().toLowerCase(), region: $('f-region').value, use: $('f-use').value, route: $('f-route').value,
-    max: Number($('f-max').value) > 0 ? Number($('f-max').value) : null, ram: Number($('f-ram').value) || 0, sort: $('f-sort').value,
+    terms: terms('f-q'), region: $('f-region').value, use: $('f-use').value, route: $('f-route').value,
+    max: Number($('f-max').value) > 0 ? Number($('f-max').value) : null, ram: Number($('f-ram').value) || 0, stock: $('f-stock').checked,
+    sort: $('f-sort').value, order: $('f-order').value,
   };
 }
-const searchable = (merchant, plan) => [merchant.id, merchant.name, ...(merchant.aliases || []), plan?.name, plan?.where].filter(Boolean).join(' ').toLowerCase();
 function inRegion(ccs, region) {
   if (!region) return true;
   if (!ccs?.length) return false;
   if (region === 'EU') return ccs.some(cc => EU.has(cc));
-  if (region === 'OTHER') return ccs.some(cc => !EU.has(cc) && !MAIN_REGIONS.has(cc));
+  if (region === 'OTHER') return ccs.some(cc => !EU.has(cc) && !view.MAIN_REGIONS.includes(cc));
   return ccs.includes(region);
 }
+const onRoute = (codes, route) => !route || (route === 'premium' ? codes.some(code => routeTier(code) === 'premium') : codes.includes(route));
 
-function renderPlans() {
-  const f = filters();
-  const price = ({ plan }) => view.convert(view.monthly(plan), plan.price.currency, state.currency, state.fx);
-  // Free tiers come with conditions (card, idle reclaim, egress caps), so price sorts list them after paid plans.
-  const paid = row => (row.plan.free ? Infinity : price(row));
-  const per = (row, size) => (Number.isFinite(size) && size > 0 && !row.plan.free ? price(row) / size : Infinity);
-  const rows = allPlans.filter(row => {
+/** The countries the groups in the region filter leave out, the ones with the most plans first. */
+function fillRegions() {
+  const count = new Map();
+  for (const { plan } of allPlans) for (const cc of plan.ccs || []) if (!view.MAIN_REGIONS.includes(cc)) count.set(cc, (count.get(cc) || 0) + 1);
+  $('f-countries').innerHTML = [...count].sort((a, b) => b[1] - a[1]).map(([cc]) => `<option value="${esc(cc)}">${esc(view.placeName(cc))}</option>`).join('');
+}
+
+function findPlans(f) {
+  const size = { 'ram-price': plan => plan.ramMB / 1024, 'traffic-price': plan => plan.trafficGB / 1000 }[f.sort] || (() => 1);
+  const rows = [];
+  for (const row of allPlans) {
     const { plan, merchant } = row;
-    if (f.q && !searchable(merchant, plan).includes(f.q)) return false;
-    if (f.use && merchant.use !== f.use) return false;
-    if (!inRegion(plan.ccs, f.region)) return false;
-    const routes = Object.values(plan.routes || {});
-    if (f.route === 'premium' ? !routes.some(code => routeTier(code) === 'premium') : f.route && !routes.includes(f.route)) return false;
-    if (f.ram && !(plan.ramMB >= f.ram)) return false;
-    if (f.max !== null && !(price(row) <= f.max)) return false;
-    return true;
+    if (!f.terms.every(term => row.text.includes(term))) continue;
+    if ((f.use && merchant.use !== f.use) || (f.ram && !(plan.ramMB >= f.ram)) || (f.stock && plan.stock === false)) continue;
+    if (!inRegion(plan.ccs, f.region) || !onRoute(Object.values(plan.routes || {}), f.route)) continue;
+    const month = view.convert(view.monthly(plan), plan.price.currency, state.currency, state.fx) ?? Infinity;
+    if (f.max !== null && !(month <= f.max)) continue;
+    // A size that is unknown or unlimited has no price per GB, so it goes after the ones that do.
+    rows.push({ ...row, month, per: size(plan) > 0 ? month / size(plan) : Infinity });
+  }
+  if (f.sort === 'name') return rows.sort((a, b) => byName(a.merchant, b.merchant) || a.month - b.month);
+  // Price sorts put what can be ordered first. Free tiers come with conditions (card, idle reclaim, egress caps), so they
+  // follow the paid plans; the ones seen out of stock come last.
+  const rank = ({ plan }) => (plan.stock === false ? 2 : plan.free ? 1 : 0);
+  return rows.sort((a, b) => rank(a) - rank(b) || a.per - b.per || a.month - b.month);
+}
+
+function findMerchants(f) {
+  const list = MERCHANTS.filter(m => {
+    const { text, offers } = profiles.get(m.id);
+    if ((f.use && m.use !== f.use) || !f.terms.every(term => text.includes(term))) return false;
+    // One site or plan has to fit both: a merchant in Japan with CN2 GIA only in Hong Kong is no match for the two together.
+    return (!f.region && !f.route) || offers.some(({ ccs, codes }) => inRegion(ccs, f.region) && onRoute(codes, f.route));
   });
-  const sorters = {
-    price: (a, b) => paid(a) - paid(b),
-    'ram-price': (a, b) => per(a, a.plan.ramMB / 1024) - per(b, b.plan.ramMB / 1024),
-    'traffic-price': (a, b) => per(a, a.plan.trafficGB / 1000) - per(b, b.plan.trafficGB / 1000),
-    name: (a, b) => a.merchant.name.localeCompare(b.merchant.name, 'zh-CN') || price(a) - price(b),
-  };
-  rows.sort(sorters[f.sort] || sorters.price);
-  const merchants = MERCHANTS.filter(m => (!f.q || searchable(m).includes(f.q) || m.plans.some(plan => searchable(m, plan).includes(f.q))) && (!f.use || m.use === f.use))
-    .sort((a, b) => (a.group === b.group ? a.name.localeCompare(b.name, 'zh-CN') : a.group === 'cn' ? -1 : 1));
-  $('plan-body').innerHTML = view.planRows(rows, { currency: state.currency, fx: state.fx, named: f.q ? merchants.length : 0 });
-  $('merchant-grid').innerHTML = view.merchantCards(merchants, { counts: state.counts || {}, reviews: state.reviewSummary || {}, currency: state.currency, fx: state.fx });
-  renderCatalogView(f, rows.length, merchants.length);
-  for (const button of document.querySelectorAll('[data-cur]')) button.setAttribute('aria-pressed', String(button.dataset.cur === state.currency));
-  const fx = state.fx;
-  $('fx-note').textContent = state.fxLive === false
-    ? `汇率读取失败，按 ${fx.date} 的 1 美元 = ${fx.rates.CNY} 元折算。`
-    : `1 美元 = ${fx.rates.CNY} 元（${fx.date}）。`;
+  if (f.order === 'name') return list.sort(byName);
+  const key = new Map(list.map(m => [m, f.order === 'price' ? view.lowest(m, state.currency, state.fx) ?? Infinity : -(m.articles?.length || 0)]));
+  return list.sort((a, b) => key.get(a) - key.get(b) || !a.plans.length - !b.plans.length || byName(a, b));
 }
 
 /** The plans or the merchants, each with only the filters that apply to it. The switch counts both, so a name without plans still shows up. */
-function renderCatalogView(f, plans, merchants) {
+function renderCatalog() {
+  if (state.tab !== 'catalog') return;
   const onPlans = state.catalog === 'plans';
   for (const button of document.querySelectorAll('.tools [data-catalog]')) button.setAttribute('aria-pressed', String(button.dataset.catalog === state.catalog));
   for (const part of $('panel-catalog').querySelectorAll('[data-for]')) part.hidden = part.dataset.for !== state.catalog;
-  $('n-plans').textContent = plans; $('n-merchants').textContent = merchants;
-  const count = onPlans ? `${plans} / ${allPlans.length} 个方案` : `${merchants} / ${MERCHANTS.length} 个商家`;
+  // The merchants are sorted by their reviews, so they wait for that file as well.
+  if (!files.plans.ready || (!onPlans && !files.articles.ready && !files.articles.failed)) {
+    const note = files.plans.ready ? readNote('articles', '测评') : readNote('plans', '套餐');
+    $('plan-body').innerHTML = `<tr><td colspan="8" class="empty">${note}</td></tr>`;
+    $('merchant-grid').innerHTML = `<li class="empty">${note}</li>`;
+    for (const id of ['catalog-more', 'plan-note', 'catalog-failed']) $(id).hidden = true;
+    return;
+  }
+  const f = filters();
+  const plans = findPlans(f); const merchants = findMerchants(f);
+  const list = onPlans ? plans : merchants;
+  const part = list.slice(0, state.shown[state.catalog]);
+  if (onPlans) $('plan-body').innerHTML = view.planRows(part, { currency: state.currency, fx: state.fx, named: f.terms.length ? merchants.length : 0 });
+  else $('merchant-grid').innerHTML = view.merchantCards(part, { counts: state.counts || {}, reviews: state.reviewSummary || {}, currency: state.currency, fx: state.fx });
+  $('catalog-more').hidden = part.length === list.length;
+  $('n-plans').textContent = plans.length; $('n-merchants').textContent = merchants.length;
+  const count = onPlans ? `${plans.length} / ${allPlans.length} 个方案` : `${merchants.length} / ${MERCHANTS.length} 个商家`;
   $('plan-status').textContent = count; $('plan-count').textContent = count;
-  $('plan-note').hidden = !(f.q || f.use || (onPlans && (f.region || f.route || f.ram || f.max !== null)));
+  $('plan-note').hidden = !(f.terms.length || f.use || f.region || f.route || (onPlans && (f.ram || f.stock || f.max !== null)));
+  $('catalog-failed').hidden = onPlans || !files.articles.failed;
+}
+
+const openCatalog = () => drawWith(state.catalog === 'plans' ? ['plans'] : ['plans', 'articles'], renderCatalog);
+
+/** The currency switches of the page and the rate behind them. */
+function renderMoney() {
+  for (const button of document.querySelectorAll('[data-cur]')) button.setAttribute('aria-pressed', String(button.dataset.cur === state.currency));
+  const { fx } = state;
+  $('fx-note').textContent = state.fxLive === false
+    ? `汇率读取失败，按 ${fx.date} 的 1 美元 = ${fx.rates.CNY} 元折算。`
+    : `1 美元 = ${fx.rates.CNY} 元（${fx.date}）。`;
+  renderCatalog();
+  if (state.dialog.id) renderDialogList('plans');
 }
 
 function renderStats() {
@@ -172,15 +293,36 @@ function renderStats() {
 /** Newest records read for one merchant, benchmarks and route reports together. */
 const VISITOR_SAMPLE = 50;
 
-async function openMerchant(id) {
+function openMerchant(id) {
   const merchant = byId.get(id);
   const dialog = $('merchant-dialog');
   if (!merchant) return;
-  const seq = ++state.dialog.seq;
+  state.dialog.seq += 1;
   state.dialog.id = id;
-  $('dlg-body').innerHTML = view.merchantDialog(merchant, { currency: state.currency, fx: state.fx, visitor: null });
+  state.dialog.full.clear();
+  $('dlg-body').innerHTML = view.merchantDialog(merchant);
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
+  openDialogList('plans'); openDialogList('articles');
+  loadVisitor();
+}
+
+function openDialogList(name) {
+  const { seq } = state.dialog;
+  drawWith([name], () => { if (seq === state.dialog.seq) renderDialogList(name); });
+}
+
+/** The plans or the third-party reviews in the open dialog: the first few, or all of them once asked for. */
+function renderDialogList(name) {
+  const merchant = byId.get(state.dialog.id);
+  const full = state.dialog.full.has(name);
+  $(`dlg-${name}`).innerHTML = !files[name].ready ? `<p class="muted small">${readNote(name, name === 'plans' ? '套餐' : '测评')}</p>`
+    : name === 'plans' ? view.dialogPlans(merchant, { currency: state.currency, fx: state.fx, full }) : view.dialogArticles(merchant, { full });
+}
+
+/** What visitors of this site recorded for the merchant in the open dialog. */
+async function loadVisitor() {
+  const { id, seq } = state.dialog;
   const note = backendNote('vps-results', '访客数据');
   if (note) { $('dlg-visitor').innerHTML = `<p class="muted small">${esc(note)}</p>`; return; }
   const [results, reviews] = await Promise.all([
@@ -609,6 +751,40 @@ async function submitReview(event) {
 
 const updateCount = () => { $('rvf-count').textContent = `${$('rvf-body').value.trim().length} / 600`; };
 
+// ---------- Third-party reviews ----------
+
+/** The merchants that have collected reviews, with how many. */
+function fillArticleMerchants() {
+  $('ar-merchant').innerHTML = `<option value="">全部商家</option>${MERCHANTS.filter(m => m.articles.length).sort(byName)
+    .map(m => `<option value="${esc(m.id)}">${esc(m.name)}（${m.articles.length}）</option>`).join('')}`;
+}
+
+function renderArticles() {
+  const { articles } = state;
+  const { ready } = files.articles;
+  $('ar-tools').hidden = !ready;
+  if (!ready) { $('ar-list').innerHTML = `<li class="empty">${readNote('articles', '测评')}</li>`; $('ar-more').hidden = true; return; }
+  // A merchant picked in the visitor reviews may have none here; the list then shows all of them, and the select says so.
+  const merchant = byId.get(articles.merchant);
+  const own = merchant?.articles.length ? merchant : null;
+  $('ar-merchant').value = own?.id || '';
+  const words = terms('ar-q');
+  const found = (own ? own.articles : allArticles).filter(item => words.every(word => item.text.includes(word)));
+  if (!found.some(item => item.site === articles.site)) articles.site = '';
+  const list = articles.site ? found.filter(item => item.site === articles.site) : found;
+  $('ar-sites').innerHTML = view.siteChips(articleSites, found, articles.site);
+  $('ar-list').innerHTML = view.articleItems(list.slice(0, articles.shown));
+  $('ar-more').hidden = list.length <= articles.shown;
+  $('ar-status').textContent = `${list.length} 篇`;
+}
+
+const openArticles = () => drawWith(['articles'], renderArticles);
+
+function pickArticles(change) {
+  Object.assign(state.articles, { shown: FEED_PAGE, ...change });
+  renderArticles();
+}
+
 // ---------- Feeds ----------
 
 const escapeRe = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -616,14 +792,24 @@ const namesOf = m => [...new Set([m.name, ...(m.aliases || [])].map(alias => Str
 // A name that two merchants share cannot tell which one a title means, so it matches neither.
 const owners = new Map();
 for (const m of MERCHANTS) for (const key of new Set(namesOf(m).map(alias => alias.toLowerCase()))) owners.set(key, (owners.get(key) || 0) + 1);
-const matchers = MERCHANTS.flatMap(m => namesOf(m).map(alias => ({ m, alias })))
-  .filter(({ alias }) => owners.get(alias.toLowerCase()) === 1)
-  .filter(({ alias }) => (/[一-龥]/.test(alias) ? alias.length >= 2 : alias.replace(/[^A-Za-z0-9]/g, '').length >= 3))
-  // Latin names must stand as whole words. Chinese text runs straight into Latin words ("搬瓦工MEGABOX"), so a Chinese alias
-  // matches anywhere.
-  .map(({ m, alias }) => ({ m, re: new RegExp(/[一-龥]/.test(alias) ? escapeRe(alias) : `(?<![A-Za-z0-9])${escapeRe(alias)}(?![A-Za-z0-9])`, 'i') }));
-/** Every merchant a title names (a post can compare several), at most three. */
-const matchMerchants = title => [...new Set(matchers.filter(item => item.re.test(title || '')).map(item => item.m))].slice(0, 3);
+// Names that are everyday words (水牛 also begins 水牛城, 爬虫网站 holds 虫网) or terms of the trade (100TB of traffic, Layer7
+// protection) find their merchant in a search but prove nothing in a title.
+const EVERYDAY = new Set(['水牛', '富婆', '蘑菇', '奶爸', '派大星', '花卷', '虫网', '100tb', 'layer7']);
+// Where a name starts or ends with a Latin letter or a digit, the word has to start or end there too: OVH家 does not name H家.
+// Chinese text runs straight on ("搬瓦工MEGABOX"), so a Chinese end can meet anything.
+const nameRe = name => new RegExp(`${/^[A-Za-z0-9]/.test(name) ? '(?<![A-Za-z0-9])' : ''}${escapeRe(name)}${/[A-Za-z0-9]$/.test(name) ? '(?![A-Za-z0-9])' : ''}`, 'i');
+const matchers = MERCHANTS.flatMap(m => namesOf(m).map(name => ({ m, alias: name.toLowerCase(), re: nameRe(name) })))
+  .filter(({ alias }) => owners.get(alias) === 1 && !EVERYDAY.has(alias))
+  .filter(({ alias }) => (/[一-龥]/.test(alias) ? alias.length >= 2 : alias.replace(/[^a-z0-9]/g, '').length >= 3));
+/**
+ * Every merchant a title names (a post can compare several), at most three. A name inside a longer one that also matches
+ * does not count: 阿里云国际 is not 阿里云.
+ */
+function matchMerchants(title) {
+  const hits = matchers.filter(item => item.re.test(title || ''));
+  const inside = hit => hits.some(other => other.m !== hit.m && other.alias !== hit.alias && other.alias.includes(hit.alias));
+  return [...new Set(hits.filter(hit => !inside(hit)).map(hit => hit.m))].slice(0, 3);
+}
 
 async function loadFeeds() {
   const note = backendNote('vps-feeds', '社区动态');
@@ -661,8 +847,9 @@ function showTab(tab) {
     if (link.dataset.tab === tab) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
   }
   if (!changed) return;
+  if (tab === 'catalog') openCatalog();
   if (tab === 'bench' && !state.bench.loaded) loadBench(true);
-  if (tab === 'reviews') { if (!state.reviews.loaded) loadReviews(); if (!state.feeds.data) loadFeeds(); prepareReviewForm(); }
+  if (tab === 'reviews') { if (!state.reviews.loaded) loadReviews(); if (!state.feeds.data) loadFeeds(); openArticles(); prepareReviewForm(); }
 }
 
 function route() {
@@ -685,7 +872,10 @@ function route() {
 }
 
 function fillMerchantSelects() {
-  const options = [...MERCHANTS].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN')).map(m => `<option value="${esc(m.id)}">${esc(m.name)}${m.aliases?.length ? `（${esc(m.aliases[0])}）` : ''}</option>`).join('');
+  const options = [...MERCHANTS].sort(byName).map(m => {
+    const [alias] = view.otherNames(m);
+    return `<option value="${esc(m.id)}">${esc(m.name)}${alias ? `（${esc(alias)}）` : ''}</option>`;
+  }).join('');
   for (const [id, first] of [['cmd-merchant', '不标注'], ['bench-merchant', '全部商家'], ['route-merchant', '不标注'], ['rv-merchant', '全部商家'], ['rvf-merchant', '请选择']]) {
     $(id).innerHTML = `<option value="">${first}</option>${options}`;
   }
@@ -766,33 +956,41 @@ async function loadBackendState() {
   }
   if (hasRoute('vps-nodes')) tasks.push(loadPatrol());
   await Promise.all(tasks);
-  renderStats(); renderPlans();
+  renderStats(); renderCatalog();
   if (state.tab === 'bench') loadBench(true);
   if (state.tab === 'reviews') { loadReviews(); loadFeeds(); prepareReviewForm(); }
   if (location.hash.startsWith('#r=')) openResult(location.hash.slice(3));
-  if (state.dialog.id) openMerchant(state.dialog.id);
+  if (state.dialog.id) loadVisitor();
 }
 
 function wire() {
-  for (const id of [...FILTERS, 'f-sort']) $(id).addEventListener('input', renderPlans);
-  $('f-clear').addEventListener('click', () => { for (const id of FILTERS) $(id).value = ''; renderPlans(); $('f-q').focus(); });
+  const refilter = () => { state.shown = { ...CATALOG_PAGE }; renderCatalog(); };
+  for (const id of [...FILTERS, 'f-stock', 'f-sort', 'f-order']) $(id).addEventListener('input', refilter);
+  $('f-clear').addEventListener('click', () => { for (const id of FILTERS) $(id).value = ''; $('f-stock').checked = false; refilter(); $('f-q').focus(); });
+  $('catalog-more').addEventListener('click', () => { state.shown[state.catalog] += CATALOG_PAGE[state.catalog]; renderCatalog(); });
   document.addEventListener('click', event => {
     const merchant = event.target.closest('[data-merchant]');
     if (merchant) { event.preventDefault(); location.hash = `m=${merchant.dataset.merchant}`; return; }
     const list = event.target.closest('[data-catalog]');
     if (list) {
-      state.catalog = list.dataset.catalog; renderPlans();
+      state.catalog = list.dataset.catalog; openCatalog();
       if (!list.isConnected) document.querySelector(`.tools [data-catalog="${state.catalog}"]`).focus(); // The link in the empty list goes away with it.
       return;
     }
     const cur = event.target.closest('[data-cur]');
-    if (cur) { state.currency = cur.dataset.cur; store('egress-vps-currency', state.currency); renderPlans(); renderBoard(); return; }
+    if (cur) { state.currency = cur.dataset.cur; store('egress-vps-currency', state.currency); renderMoney(); renderBoard(); return; }
     if (event.target.closest('[data-patrol]')) { if (state.backend?.ok) loadPatrol(); else loadBackendState(); return; }
     if (event.target.closest('[data-close]')) { $('merchant-dialog').close(); return; }
+    const file = event.target.closest('[data-file]');
+    if (file) { reloadFile(file.dataset.file); return; }
+    const full = event.target.closest('[data-full]');
+    if (full) { state.dialog.full.add(full.dataset.full); renderDialogList(full.dataset.full); return; }
     const reviewLink = event.target.closest('[data-review-merchant]');
-    if (reviewLink && state.dialog.id) { $('rv-merchant').value = state.dialog.id; $('rvf-merchant').value = state.dialog.id; state.reviews.loaded = true; loadReviews(); return; }
+    if (reviewLink && state.dialog.id) { $('rv-merchant').value = state.dialog.id; $('rvf-merchant').value = state.dialog.id; state.reviews.loaded = true; pickArticles({ merchant: state.dialog.id, site: '' }); loadReviews(); return; }
     const pick = event.target.closest('[data-review-pick]');
-    if (pick) { $('rv-merchant').value = pick.dataset.reviewPick; loadReviews(); return; }
+    if (pick) { $('rv-merchant').value = pick.dataset.reviewPick; pickArticles({ merchant: pick.dataset.reviewPick, site: '' }); loadReviews(); return; }
+    const site = event.target.closest('[data-site]');
+    if (site) { pickArticles({ site: site.dataset.site }); $('ar-sites').querySelector('[aria-pressed="true"]')?.focus(); return; }
     const source = event.target.closest('[data-source]');
     if (source) { const set = state.feeds.sources; set.has(source.dataset.source) ? set.delete(source.dataset.source) : set.add(source.dataset.source); state.feeds.shown = FEED_PAGE; renderFeeds(); }
   });
@@ -818,9 +1016,12 @@ function wire() {
     $('gp-status').textContent = '已取消。';
   });
   $('gp-proto').addEventListener('input', () => { $('gp-port-field').hidden = $('gp-proto').value !== 'TCP'; });
-  $('rv-merchant').addEventListener('input', () => { if ($('rv-merchant').value) $('rvf-merchant').value = $('rv-merchant').value; loadReviews(); });
+  $('rv-merchant').addEventListener('input', () => { const { value } = $('rv-merchant'); if (value) $('rvf-merchant').value = value; pickArticles({ merchant: value, site: '' }); loadReviews(); });
   $('rv-form').addEventListener('submit', submitReview);
   $('rvf-body').addEventListener('input', updateCount);
+  $('ar-q').addEventListener('input', () => pickArticles());
+  $('ar-merchant').addEventListener('input', () => pickArticles({ merchant: $('ar-merchant').value }));
+  $('ar-more').addEventListener('click', () => { state.articles.shown += FEED_PAGE; renderArticles(); });
   $('feed-match').addEventListener('input', () => { state.feeds.shown = FEED_PAGE; renderFeeds(); });
   $('feed-more').addEventListener('click', () => { state.feeds.shown += FEED_PAGE; renderFeeds(); });
   window.addEventListener('hashchange', route);
@@ -837,12 +1038,12 @@ function init() {
     onStats: stats => { state.board = stats; renderStats(); renderPatrol(); },
     probe: ip => { $('gp-target').value = ip; location.hash = 'route'; showTab('route'); $('gp-target').scrollIntoView({ block: 'center' }); runProbe('mtr'); },
   });
-  renderPlans(); renderStats(); renderCommand(); updateCount();
+  renderMoney(); renderStats(); renderCommand(); updateCount();
   loadBackendState();
   api.getRates().then(fx => {
     state.fxLive = Boolean(fx);
     if (fx) state.fx = fx;
-    renderPlans(); renderBoard();
+    renderMoney(); renderBoard();
   });
   route();
   // A shared #n= link can only open once the nodes are known.
