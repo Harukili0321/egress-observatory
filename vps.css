@@ -109,6 +109,8 @@
 .list-foot { margin-top: 12px; font-size: 12px; color: var(--muted); }
 
 /* Tables */
+/* A link in the last row has a tap area that reaches past the table; without this the wrapper scrolls by those few pixels. */
+.vps .table-wrap { overflow-y: hidden; }
 .vps-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
 .vps-table th, .vps-table td { border-bottom: 1px solid var(--rule); padding: 10px 10px; vertical-align: top; }
 .vps-table th { font-weight: 500; color: var(--muted); white-space: nowrap; font-size: 12px; }
@@ -154,6 +156,7 @@
   .vps-table.stack td.empty { padding: 24px 0; text-align: center; }
   .vps-table.plans .c-merchant { grid-column: span 10; }
   .vps-table.plans .price { grid-column: span 10; order: 1; text-align: right; }
+  .price .sub { flex-wrap: wrap; }
   .vps-table.plans .c-plan { order: 2; }
   .vps-table.plans .c-plan .sub { display: inline; margin-left: 6px; }
   .vps-table.plans .spec { order: 3; grid-column: span 4; }
