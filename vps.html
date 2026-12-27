@@ -19,7 +19,7 @@
   <title>VPS 测评 · Egress</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css?v=3.14">
-  <link rel="stylesheet" href="./vps.css?v=3">
+  <link rel="stylesheet" href="./vps.css?v=4">
   <!-- Cache versions for this page. Shared modules (config, util, captcha) use the same version as index.html. -->
   <script type="importmap">
   {
@@ -27,19 +27,19 @@
       "./config.js": "./config.js?v=workers1",
       "./src/captcha.js": "./src/captcha.js?v=4.3",
       "./src/util.js": "./src/util.js?v=4.1",
-      "./src/vps-api.js": "./src/vps-api.js?v=2",
+      "./src/vps-api.js": "./src/vps-api.js?v=3",
       "./src/vps-bench.js": "./src/vps-bench.js?v=1",
       "./src/vps-board.js": "./src/vps-board.js?v=2",
-      "./src/vps-catalog.js": "./src/vps-catalog.js?v=2",
-      "./src/vps-fixtures.js": "./src/vps-fixtures.js?v=3",
+      "./src/vps-catalog.js": "./src/vps-catalog.js?v=3",
+      "./src/vps-fixtures.js": "./src/vps-fixtures.js?v=4",
       "./src/vps-mock.js": "./src/vps-mock.js?v=1",
       "./src/vps-nodes.js": "./src/vps-nodes.js?v=1",
       "./src/vps-route.js": "./src/vps-route.js?v=1",
-      "./src/vps-views.js": "./src/vps-views.js?v=4"
+      "./src/vps-views.js": "./src/vps-views.js?v=5"
     }
   }
   </script>
-  <script type="module" src="./src/vps-main.js?v=4"></script>
+  <script type="module" src="./src/vps-main.js?v=5"></script>
   <script type="module" src="./src/shell.js?v=2"></script>
 </head>
 <body>
@@ -91,15 +91,18 @@
       <div class="tools">
         <div class="nb-seg" role="group" aria-label="内容"><button type="button" data-catalog="plans" aria-pressed="true">套餐 <span id="n-plans"></span></button><button type="button" data-catalog="merchants" aria-pressed="false">商家 <span id="n-merchants"></span></button></div>
         <input id="f-q" type="search" placeholder="商家、别名、套餐或机房" aria-label="搜索套餐与商家" autocomplete="off">
-        <select id="f-region" data-for="plans" aria-label="地区"><option value="">全部地区</option><option value="HK">香港</option><option value="JP">日本</option><option value="SG">新加坡</option><option value="KR">韩国</option><option value="TW">台湾</option><option value="US">美国</option><option value="EU">欧洲</option><option value="OTHER">其他</option></select>
-        <select id="f-use" aria-label="用途"><option value="">全部用途</option><option value="line">线路机</option><option value="general">通用</option><option value="cloud">大厂云</option></select>
-        <select id="f-route" data-for="plans" aria-label="线路"><option value="">线路不限</option><option value="premium">任一精品线路</option><option value="ct_cn2_gia">电信 CN2 GIA</option><option value="cu_9929">联通 9929</option><option value="cm_cmin2">移动 CMIN2</option><option value="cm_cmi">移动 CMI</option></select>
+        <select id="f-region" aria-label="地区"><option value="">全部地区</option><option value="HK">香港</option><option value="JP">日本</option><option value="SG">新加坡</option><option value="KR">韩国</option><option value="TW">台湾</option><option value="US">美国</option><option value="EU">欧洲</option><option value="OTHER">其他</option><optgroup id="f-countries" label="按国家"></optgroup></select>
+        <select id="f-use" aria-label="用途"><option value="">全部用途</option><option value="line">线路机</option><option value="landing">落地机</option><option value="general">通用</option><option value="cloud">大厂云</option></select>
+        <select id="f-route" aria-label="线路"><option value="">线路不限</option><option value="premium">任一精品线路</option><option value="ct_cn2_gia">电信 CN2 GIA</option><option value="ct_ctgnet">电信 CTGNet</option><option value="cu_9929">联通 9929</option><option value="cu_cug">联通 CUG</option><option value="cu_4837">联通 4837</option><option value="cm_cmin2">移动 CMIN2</option><option value="cm_cmi">移动 CMI</option></select>
         <select id="f-ram" data-for="plans" aria-label="内存至少"><option value="">内存不限</option><option value="512">≥ 512 MB</option><option value="1024">≥ 1 GB</option><option value="2048">≥ 2 GB</option><option value="4096">≥ 4 GB</option><option value="8192">≥ 8 GB</option></select>
         <input id="f-max" data-for="plans" type="number" min="0" step="1" inputmode="decimal" placeholder="月价上限" aria-label="月价上限">
         <select id="f-sort" data-for="plans" aria-label="排序"><option value="price">月价从低到高</option><option value="ram-price">每 GB 内存月价</option><option value="traffic-price">每 TB 流量月价</option><option value="name">商家名</option></select>
+        <label class="tick" data-for="plans"><input type="checkbox" id="f-stock"> 隐藏缺货</label>
+        <select id="f-order" data-for="merchants" aria-label="排序" hidden><option value="articles">测评从多到少</option><option value="price">起价从低到高</option><option value="name">商家名</option></select>
         <div class="nb-seg" role="group" aria-label="币种"><button type="button" data-cur="CNY" aria-label="人民币" aria-pressed="true">¥</button><button type="button" data-cur="USD" aria-label="美元" aria-pressed="false">$</button></div>
       </div>
       <p id="plan-note" class="list-note" hidden><span id="plan-count"></span><button type="button" id="f-clear" class="link-btn">清除筛选</button></p>
+      <p id="catalog-failed" class="list-note" hidden>测评读取失败，这里没有篇数。<button type="button" class="link-btn" data-file="articles">重新读取</button></p>
       <p id="plan-status" class="sr-only" aria-live="polite"></p>
       <div class="table-wrap tall" data-for="plans">
         <table class="vps-table stack plans">
@@ -108,6 +111,7 @@
         </table>
       </div>
       <ul id="merchant-grid" class="merchant-grid" data-for="merchants" hidden></ul>
+      <div class="row"><button type="button" id="catalog-more" hidden>加载更多</button></div>
       <p class="list-foot">官网标价，<span id="catalog-date"></span> 更新。<span id="fx-note"></span></p>
     </section>
 
@@ -232,21 +236,33 @@
             <h2 class="section-title">其他测评站</h2>
             <ul class="site-list">
               <li><a href="https://meowvps.com/" target="_blank" rel="noopener noreferrer"><strong>MeowVPS ↗</strong><span>商家页与实测文章，含晚高峰网络质量</span></a></li>
+              <li><a href="https://digvps.com/" target="_blank" rel="noopener noreferrer"><strong>DigVPS ↗</strong><span>按商家和产品整理的测评</span></a></li>
               <li><a href="https://www.vpsbenchmarks.com/" target="_blank" rel="noopener noreferrer"><strong>VPSBenchmarks ↗</strong><span>自购实例的长期跑分</span></a></li>
               <li><a href="https://www.nodeseek.com/" target="_blank" rel="noopener noreferrer"><strong>NodeSeek ↗</strong><span>测评帖多附 NodeQuality 报告</span></a></li>
+              <li><a href="https://idcflare.com/" target="_blank" rel="noopener noreferrer"><strong>IDC Flare ↗</strong><span>服务器论坛里的测评与留档帖</span></a></li>
+              <li><a href="https://linux.do/" target="_blank" rel="noopener noreferrer"><strong>LINUX DO ↗</strong><span>论坛里的 VPS 测评帖</span></a></li>
+              <li><a href="https://www.v2ex.com/go/vps" target="_blank" rel="noopener noreferrer"><strong>V2EX ↗</strong><span>VPS 节点的使用体验与提问</span></a></li>
               <li><a href="https://lowendtalk.com/" target="_blank" rel="noopener noreferrer"><strong>LowEndTalk ↗</strong><span>商家促销与用户 YABS</span></a></li>
             </ul>
           </section>
         </div>
-        <section class="rv-feed">
-          <div class="sec-head">
-            <h2 class="section-title">社区动态</h2>
-            <div class="feed-tools"><div class="seg" role="group" aria-label="来源"><button type="button" class="chip-btn" data-source="let" aria-pressed="true">LowEndTalk</button><button type="button" class="chip-btn" data-source="nodeseek" aria-pressed="true">NodeSeek</button><button type="button" class="chip-btn" data-source="v2ex" aria-pressed="true">V2EX</button><button type="button" class="chip-btn" data-source="meowvps" aria-pressed="true">MeowVPS</button></div><div class="checks"><label><input type="checkbox" id="feed-match"> 只看目录里的商家</label></div></div>
-          </div>
-          <p id="feed-status" class="status" aria-live="polite"></p>
-          <ul id="feed-list" class="feed-list"></ul>
-          <div class="row"><button type="button" id="feed-more" hidden>加载更多</button></div>
-        </section>
+        <div class="rv-feed">
+          <section>
+            <div class="sec-head"><h2 class="section-title">第三方测评</h2><p id="ar-status" class="sr-only" aria-live="polite"></p></div>
+            <div id="ar-tools" class="ar-tools" hidden><input id="ar-q" type="search" placeholder="商家或标题" aria-label="搜索第三方测评" autocomplete="off"><select id="ar-merchant" aria-label="商家"></select><div id="ar-sites" class="nb-chips" role="group" aria-label="来源"></div></div>
+            <ul id="ar-list" class="feed-list"></ul>
+            <div class="row"><button type="button" id="ar-more" hidden>加载更多</button></div>
+          </section>
+          <section>
+            <div class="sec-head">
+              <h2 class="section-title">社区动态</h2>
+              <div class="feed-tools"><div class="seg" role="group" aria-label="来源"><button type="button" class="chip-btn" data-source="let" aria-pressed="true">LowEndTalk</button><button type="button" class="chip-btn" data-source="nodeseek" aria-pressed="true">NodeSeek</button><button type="button" class="chip-btn" data-source="v2ex" aria-pressed="true">V2EX</button><button type="button" class="chip-btn" data-source="meowvps" aria-pressed="true">MeowVPS</button></div><div class="checks"><label><input type="checkbox" id="feed-match"> 只看目录里的商家</label></div></div>
+            </div>
+            <p id="feed-status" class="status" aria-live="polite"></p>
+            <ul id="feed-list" class="feed-list"></ul>
+            <div class="row"><button type="button" id="feed-more" hidden>加载更多</button></div>
+          </section>
+        </div>
       </div>
     </section>
 

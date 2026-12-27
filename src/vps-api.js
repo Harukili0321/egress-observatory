@@ -157,7 +157,8 @@ export const chinaLocations = (carriers, limit) => CHINA_PROBES.filter(item => c
 
 // ---------- Exchange rates ----------
 
-const FX_SYMBOLS = ['CNY', 'EUR', 'HKD', 'JPY', 'GBP', 'SGD', 'KRW', 'CAD', 'AUD'];
+/** Covers every currency data/vps-plans.json is priced in. FALLBACK_FX in vps-catalog.js holds the same set. */
+const FX_SYMBOLS = ['CNY', 'EUR', 'HKD', 'JPY', 'GBP', 'SGD', 'KRW', 'CAD', 'AUD', 'INR', 'IDR', 'PLN', 'TRY'];
 
 /** Latest ECB reference rates with USD base, or null. */
 export async function getRates(signal) {

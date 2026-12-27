@@ -37,10 +37,10 @@ Egress 联合 20 多个 IP 数据库、16 个 DNS 黑名单、17 个威胁、代
 顶部的 **IP 检测 / VPS 测评** 切换到 `vps.html`，分五个标签：
 
 - **节点榜**：201 个节点、51 家商家的公开测试 IP，每三小时从国内电信、联通、移动各测一次。每行一个节点：实测分、三网延迟与丢包（含最近 24 次的历史条）、原生 / 广播 IP、IP 风险、ASN、宣称线路、配置范围和月价。可按地区、精品线路、原生 IP、延迟、零丢包和月价筛选，按实测分、延迟、价格或 IP 风险排序，切换列表 / 卡片；点开节点能看得分构成、当场再测一次、追踪去程，或把 IP 带去做完整检测；最多选 4 个并排对比。
-- **套餐与商家**：76 家商家、75 个方案的官网价格与宣称线路（2026-12-15 读取），套餐和商家分两个视图。套餐可按地区、用途、宣称线路、月价上限和内存筛选；商家列出机房所在地、宣称线路、本站记录的份数和最低月价。价格按 Frankfurter 汇率折算成人民币或美元的月价。点商家名查看退款说明、各机房宣称的三网线路、带原帖链接的用户反馈、访客数据和第三方测评链接。
+- **套餐与商家**：收录 425 家商家，其中 334 家有官网套餐，共 6,918 个（2026-12-27 读取），套餐和商家分两个视图。两边都能按地区、用途和宣称线路筛选；套餐还能按月价上限和内存筛选、隐藏缺货，商家可按测评数、起价或名称排序。价格按 Frankfurter 汇率折算成人民币或美元的月价。点商家名查看退款说明、各机房宣称的三网线路、全部套餐、带原帖链接的用户反馈、访客数据和第三方测评。
 - **跑分**：生成带商家、机房、套餐标注的 `yabs.sh -s` 命令，YABS 跑完会把结果发到本站，并在终端打印结果页链接；也可以粘贴 YABS 的输出，先在本机预览再提交。结果页把 Geekbench（同一版本）和 4K IOPS 与最近 50 份跑分的中位数比较，样本少于 5 份时不比较。
 - **线路**：粘贴 backtrace、NextTrace、mtr 或 traceroute 的回程输出，在浏览器里识别 CN2 GIA / GT、CTGNet、163、9929、4837、CMIN2、CMI 等线路，提交时只上传运营商、城市、线路代码、可信度与 AS 号。去程和延迟由 Globalping 在国内电信、联通、移动探针上测 mtr 与 Ping，并标注是否晚高峰。
-- **评价**：总评加网络、稳定、性能、售后、性价比五个分项，经 Turnstile 验证、审核后公开；下方是 LowEndTalk、NodeSeek、V2EX 与 MeowVPS 的公开动态标题，可只看目录里的商家。
+- **评价**：总评加网络、稳定、性能、售后、性价比五个分项，经 Turnstile 验证、审核后公开。下方的第三方测评收录 DigVPS、NodeSeek、IDC Flare、MeowVPS、LowEndTalk、V2EX、LINUX DO 等处的 2,023 篇，只列标题、日期和原文链接，可按商家、来源和标题查找；再往下是 LowEndTalk、NodeSeek、V2EX 与 MeowVPS 的公开动态标题，可只看目录里的商家。
 
 目录和榜单不放推广链接，也不接受付费排名；跑分、线路和评价都是访客自报，本站只校验格式。实测分的算法见 [SCORING.md](SCORING.md#vps-节点实测分)，调研记录、线路识别规则和接口见 [docs/vps-research.md](docs/vps-research.md)。
 
@@ -182,7 +182,8 @@ python local_server.py
 | `vps.html`、`vps.css`、`src/vps-main.js` | VPS 测评页的入口、样式与编排 |
 | `src/vps-board.js`、`src/vps-nodes.js` | 节点榜的界面，节点数据的合并、评分与筛选 |
 | `data/vps-nodes.json`、`data/vps-snapshot.json` | 节点列表（人工维护），随站点发布的一份巡检快照 |
-| `src/vps-catalog.js` | 商家与方案目录（人工维护） |
+| `src/vps-catalog.js` | 商家目录与备用汇率（人工维护） |
+| `data/vps-plans.json`、`data/vps-reviews.json` | 各商家的套餐，第三方测评的标题与链接（人工维护），页面用到时才读取 |
 | `src/vps-bench.js`、`src/vps-route.js` | YABS 解析与比较、回程与去程线路识别 |
 | `src/vps-api.js`、`src/vps-views.js` | 后端、Globalping 与汇率请求，页面片段 |
 | `src/vps-mock.js`、`src/vps-fixtures.js` | VPS 页的模拟模式 |
