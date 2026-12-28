@@ -88,6 +88,8 @@ const nodeList = {
     offer: offer && { name: '模拟套餐', vcpu: offer[0], ramMB: offer[1], diskGB: offer[2], disk: offer[3], portMbps: offer[4], trafficGB: offer[5], price: { amount: offer[6], currency: offer[7], months: offer[8] }, source: 'https://example.com/plans' },
   })),
 };
+/** Round trips from Hong Kong, Tokyo and Los Angeles to a node of each region. */
+const RELAY_RTT = { 'US-W': [152, 104, 3], HK: [2, 49, 150], DE: [190, 236, 151], JP: [48, 2, 108], SG: [35, 68, 170] };
 /** Samples every three hours; `from` and `to` count patrols back from now, so the snapshot and the backend overlap. */
 function nodeRecords(from, to) {
   return Object.fromEntries(NODE_ROWS.map((row, rowIndex) => {
@@ -102,6 +104,7 @@ function nodeRecords(from, to) {
         const loss = dead ? 100 : pattern === 'bad' ? [6.25, 18.75, 12.5][(back + index) % 3] : pattern === 'evening' && evening ? 6.25 : 0;
         sample[key] = [dead ? null : rtts[index] + wobble + (evening && pattern !== 'clean' ? 38 : 0), loss, PROBES[key][back % 2].city];
       });
+      ['HK', 'JP', 'US'].forEach((key, index) => { sample[key] = [RELAY_RTT[row[3]][index] + ((back * 5 + index) % 3), pattern === 'bad' && back % 6 === index ? 6.3 : 0]; });
       pings.push(sample);
     }
     return [row[0], { ip: nodeIp(host), attrs: { registry, asn: `AS${asn}`, org: 'Example Hosting', risk, type: 'hosting', vpn: null, proxy: null }, pings }];

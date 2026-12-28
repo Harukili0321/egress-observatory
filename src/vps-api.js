@@ -31,7 +31,7 @@ function retryAfterSeconds(response, body) {
  * fetch with timeout and cancellation. Returns { ok, status, data, error, code, retryAfter, headers }.
  * GET retries once on a network error or 5xx; 4xx and 429 are returned as they are.
  */
-export async function request(url, { method = 'GET', body, signal, timeout = 15000, headers = {}, retries = method === 'GET' ? 1 : 0 } = {}) {
+export async function request(url, { method = 'GET', body, signal, timeout = 15000, headers = {}, cache = 'no-store', retries = method === 'GET' ? 1 : 0 } = {}) {
   for (let attempt = 0; ; attempt += 1) {
     // A signal aborted while the caller waited (a poll interval, a retry pause) fires no abort event, so check it here.
     if (signal?.aborted) return { ok: false, status: 0, data: null, retryAfter: null, code: 'aborted', error: '已取消' };
@@ -42,7 +42,7 @@ export async function request(url, { method = 'GET', body, signal, timeout = 150
     let result;
     try {
       const response = await fetch(url, {
-        method, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: controller.signal,
+        method, credentials: 'omit', referrerPolicy: 'no-referrer', cache, signal: controller.signal,
         headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
         body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
       });
@@ -85,8 +85,9 @@ export const getResult = (id, signal) => backend(`/v1/vps/result${query({ id })}
 export const listResults = ({ merchant, kind, limit, before } = {}, signal) => backend(`/v1/vps/results${query({ merchant, kind, limit, before })}`, { signal });
 export const submitReview = (payload, signal) => backend('/v1/vps/review', { method: 'POST', body: payload, signal, timeout: 20000 });
 export const listReviews = (merchant, signal) => backend(`/v1/vps/reviews${query({ merchant })}`, { signal });
-export const getNodes = signal => backend('/v1/vps/nodes', { signal });
-export const getFeeds = signal => backend('/v1/vps/feeds', { signal, timeout: 30000 });
+// The same for every visitor, and the backend says how long each copy is good for, so the browser may keep it.
+export const getNodes = signal => backend('/v1/vps/nodes', { signal, cache: 'default' });
+export const getFeeds = signal => backend('/v1/vps/feeds', { signal, timeout: 30000, cache: 'default' });
 
 // ---------- Globalping ----------
 

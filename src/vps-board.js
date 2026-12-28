@@ -1,5 +1,5 @@
 /**
- * Node board: one row (or card) per node with the three carriers' signal strips, filters, the node drawer and the
+ * Node board: one row (or card) per node with a signal strip for each source, filters, the node drawer and the
  * side-by-side comparison. A strip holds the last 24 patrols: bar height is latency, bar colour is packet loss.
  */
 import { AI_BLOCKED } from './ai-regions.js';
@@ -7,7 +7,7 @@ import { esc } from './util.js';
 import * as api from './vps-api.js';
 import { mock } from './vps-mock.js';
 import * as view from './vps-views.js';
-import { CARRIER_KEYS, CARRIER_NAMES, ROLES, SLOTS, SORTS, TOGGLES, describeNode, matches, mean, mergePings, monthlyPrice, regionName, sortNodes } from './vps-nodes.js';
+import { CARRIER_KEYS, FIRST_LEG, RELAY_KEYS, ROLES, SLOTS, SORTS, SOURCE_NAMES, TOGGLES, describeNode, latencyFor, matches, mean, mergePings, monthlyPrice, regionName, sortNodes } from './vps-nodes.js';
 
 const $ = id => document.getElementById(id);
 const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -17,7 +17,7 @@ const FILE_TIMEOUT = 15000;
 
 const board = {
   list: [], records: {}, nodes: [], byId: new Map(), merchants: new Map(), failed: false, loaded: false,
-  region: '', toggles: new Set(), compare: new Set(), open: null, live: null,
+  region: '', toggles: new Set(), compare: new Set(), open: null, live: null, relayed: false,
   sort: SORTS[stored('egress-vps-sort')] ? stored('egress-vps-sort') : 'score',
   role: ROLES[stored('egress-vps-role')] ? stored('egress-vps-role') : 'line',
   layout: stored('egress-vps-layout') === 'cards' ? 'cards' : 'rows',
@@ -33,6 +33,8 @@ const riskTone = value => (value >= 66 ? 'bad' : value >= 33 ? 'warn' : 'good');
 const percent = value => `${+Number(value).toFixed(1)}%`;
 const msText = value => (value === null ? '超时' : `${Math.round(value)}`);
 const STATUS = { up: '可达', degraded: '有丢包或单网不通', down: '不可达', old: '读数超过 12 小时', unknown: '待测' };
+/** A node that China cannot reach may still answer elsewhere. */
+const statusText = node => (node.status === 'down' && RELAY_KEYS.some(key => Number.isFinite(node.sources[key]?.avg)) ? '国内连不上，海外能连' : STATUS[node.status]);
 const IP_TYPES = { hosting: '机房', isp: '家宽', residential: '家宽', business: '商业', mobile: '移动网络', education: '教育网' };
 
 function ago(at) {
@@ -103,14 +105,16 @@ function strip(node, key, { height = 22 } = {}) {
     paths[tone] += `M${x} ${height}v${(-tall).toFixed(1)}h3V${height}z`;
   }
   const draw = (set, prefix) => Object.entries(set).map(([tone, d]) => (d ? `<path class="${prefix}-${tone}" d="${d}"/>` : '')).join('');
-  const now = node.carriers[key];
-  const label = now ? `${CARRIER_NAMES[key]} ${now.avg === null ? '超时' : `${Math.round(now.avg)} 毫秒`}，丢包 ${percent(now.loss)}` : `${CARRIER_NAMES[key]} 待测`;
+  const now = node.sources[key];
+  const label = now ? `${SOURCE_NAMES[key]} ${now.avg === null ? '超时' : `${Math.round(now.avg)} 毫秒`}，丢包 ${percent(now.loss)}` : `${SOURCE_NAMES[key]} 待测`;
   return `<svg class="strip" viewBox="0 0 95 ${height}" preserveAspectRatio="none" role="img" aria-label="${label}" data-strip="${key}" data-id="${esc(node.id)}">${draw(tracks, 't')}${draw(paths, 's')}</svg>`;
 }
 
-function carrierCell(node, key) {
-  const now = node.carriers[key];
-  return `<div class="nb-net"><div class="nb-net-head"><span>${CARRIER_NAMES[key]}</span>${now
+/** The strips in the list are the ones the chosen score is read from. */
+const shownKeys = () => (board.role === 'landing' && board.relayed ? RELAY_KEYS : CARRIER_KEYS);
+function sourceCell(node, key) {
+  const now = node.sources[key];
+  return `<div class="nb-net"><div class="nb-net-head"><span>${SOURCE_NAMES[key]}</span>${now
     ? `<span class="nb-loss l-${lossTone(now.loss)}">${now.loss > 0 ? `丢 ${percent(now.loss)}` : ''}</span><b class="v-${speed(now.avg)}">${msText(now.avg)}${now.avg === null ? '' : '<i>ms</i>'}</b>`
     : '<span class="nb-loss"></span><b class="faint">—</b>'}</div>${strip(node, key)}</div>`;
 }
@@ -126,10 +130,10 @@ function nodeItem(node) {
     <div class="nb-id">
       <div class="nb-name">${flag(node.cc)}<button type="button" class="nb-open" data-open="${esc(node.id)}">${esc(node.merchantName)}</button><span class="nb-place">${esc(regionName(node.region))}</span></div>
       <div class="nb-title" title="${esc(node.title)}">${esc(shortTitle(node))}</div>
-      <div class="nb-addr"><i class="dot d-${node.status}" title="${STATUS[node.status]}"></i><button type="button" class="nb-ip" data-copy="${esc(node.ip)}" title="复制 IP">${esc(node.ip)}</button>${node.asn ? `<span title="${esc(node.org || '')}">${esc(node.asn)}${node.org ? ` ${esc(node.org)}` : ''}</span>` : ''}</div>
+      <div class="nb-addr"><i class="dot d-${node.status}" title="${statusText(node)}"></i><button type="button" class="nb-ip" data-copy="${esc(node.ip)}" title="复制 IP">${esc(node.ip)}</button>${node.asn ? `<span title="${esc(node.org || '')}">${esc(node.asn)}${node.org ? ` ${esc(node.org)}` : ''}</span>` : ''}</div>
       ${node.status === 'old' ? `<div class="nb-old">${clock(node.pings.at(-1).at)} 的读数</div>` : ''}
     </div>
-    <div class="nb-nets">${CARRIER_KEYS.map(key => carrierCell(node, key)).join('')}</div>
+    <div class="nb-nets">${shownKeys().map(key => sourceCell(node, key)).join('')}</div>
     <div class="nb-ipq"><div class="nb-tags">${nativeTag(node)}${claims(node)}</div>${node.risk === null ? '' : `<div class="nb-risk"><span>IP 风险</span><span class="meter m-${riskTone(node.risk)}"><i style="width:${Math.max(3, Math.min(100, node.risk))}%"></i></span><b>${Math.round(node.risk)}%</b></div>`}</div>
     <div class="nb-spec">${spec.vcpu || spec.ram ? `<span>${esc([spec.vcpu, spec.ram].filter(Boolean).join(' / '))}</span>` : '<span class="faint">—</span>'}${spec.disk ? `<span class="nb-sub">${esc(spec.disk)}</span>` : ''}${spec.port || spec.traffic ? `<span class="nb-sub nb-link">${[spec.port, spec.traffic].filter(Boolean).map(part => `<span>${esc(part)}</span>`).join('')}</span>` : ''}</div>
     <div class="nb-price">${priceBlock(node)}</div>
@@ -151,12 +155,13 @@ function keepFocus(box, render) {
 
 function filters() {
   const max = Number($('nb-max').value);
-  return { q: $('nb-q').value.trim().toLowerCase(), region: board.region, toggles: board.toggles, max: max > 0 ? max : null, ...board.money() };
+  return { q: $('nb-q').value.trim().toLowerCase(), region: board.region, toggles: board.toggles, max: max > 0 ? max : null, role: board.role, ...board.money() };
 }
 
 function rebuild() {
   board.nodes = board.list.map(node => describeNode(node, board.records[node.id], board.merchants.get(node.merchant)));
   board.byId = new Map(board.nodes.map(node => [node.id, node]));
+  board.relayed = board.nodes.some(node => RELAY_KEYS.includes(node.scores.landing.via));
   // Regions with one or two nodes share one tab, so the row of tabs stays short.
   const size = new Map();
   for (const node of board.nodes) size.set(node.region, (size.get(node.region) || 0) + 1);
@@ -179,13 +184,14 @@ function paintBoard() {
     + [...perRegion].sort((a, b) => (a[0] === 'other') - (b[0] === 'other') || total.get(b[0]) - total.get(a[0])).map(([code, count]) => chip('data-region', code, regionName(code), count, board.region === code, code === 'other' ? '' : flag(code.slice(0, 2)))).join('');
   $('nb-toggles').innerHTML = Object.entries(TOGGLES).map(([key, item]) => {
     const on = board.toggles.has(key);
-    const count = board.nodes.filter(node => matches(node, f, key) && item.match(node)).length;
+    const count = board.nodes.filter(node => matches(node, f, key) && item.match(node, board.role)).length;
     return chip('data-toggle', key, item.label, count, on);
   }).join('');
   $('nb-role').innerHTML = roleButtons();
+  $('nb-from').textContent = shownKeys() === RELAY_KEYS ? '三地实测' : '三网实测';
   $('nb-sort').innerHTML = Object.entries(SORTS).map(([key, label]) => `<button type="button" data-sort="${key}" aria-pressed="${board.sort === key}">${label}</button>`).join('');
   for (const button of document.querySelectorAll('[data-layout]')) button.setAttribute('aria-pressed', String(button.dataset.layout === board.layout));
-  const rows = sortNodes(board.nodes.filter(node => matches(node, f)), board.sort, { role: board.role, ...f });
+  const rows = sortNodes(board.nodes.filter(node => matches(node, f)), board.sort, f);
   const list = $('nb-list');
   list.dataset.view = board.layout;
   $('nb-head').hidden = board.layout === 'cards' || !rows.length;
@@ -248,28 +254,32 @@ export async function loadBoard() {
 const clock = at => view.beijingTime(at).slice(5);
 
 function drawerNet(node, key) {
-  const now = node.carriers[key];
-  if (!now) return `<section class="dn-net"><header><h3>${CARRIER_NAMES[key]}</h3><b class="faint">待测</b></header></section>`;
-  const rows = [['本次丢包', percent(now.loss)], ['平均丢包', percent(now.meanLoss)], ['晚高峰丢包', now.peakLoss === null ? '—' : percent(now.peakLoss)], ['延迟中位', now.median === null ? '—' : `${Math.round(now.median)} ms`], ['同城波动', now.drift === null ? '—' : `±${Math.round(now.drift)} ms`], ['探针', esc(now.city || '—')]];
-  return `<section class="dn-net"><header><h3>${CARRIER_NAMES[key]}</h3><b class="v-${speed(now.avg)}">${msText(now.avg)}${now.avg === null ? '' : '<i>ms</i>'}</b></header>
+  const now = node.sources[key];
+  const overseas = RELAY_KEYS.includes(key);
+  if (!now) return `<section class="dn-net"><header><h3>${SOURCE_NAMES[key]}</h3><b class="faint">待测</b></header></section>`;
+  const rows = [['本次丢包', percent(now.loss)], ['平均丢包', percent(now.meanLoss)], ['晚高峰丢包', now.peakLoss === null ? '—' : percent(now.peakLoss)], ['延迟中位', now.median === null ? '—' : `${Math.round(now.median)} ms`], [overseas ? '波动' : '同城波动', now.drift === null ? '—' : `±${Math.round(now.drift)} ms`], ...(overseas ? [] : [['探针', esc(now.city || '—')]])];
+  return `<section class="dn-net"><header><h3>${SOURCE_NAMES[key]}</h3><b class="v-${speed(now.avg)}">${msText(now.avg)}${now.avg === null ? '' : '<i>ms</i>'}</b></header>
     ${strip(node, key, { height: 44 })}
     <dl>${rows.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl></section>`;
 }
 
 const PART_NAMES = { stability: '稳定性', latency: '延迟', price: '价格', exit: '出口 IP' };
-/** What a part of the score was read from. A landing node is read on its steadiest carrier, a line node on all of them. */
-function basis(node, key, best) {
-  const keys = best ? [best] : CARRIER_KEYS.filter(carrier => node.carriers[carrier]);
-  const average = field => mean(keys.map(carrier => node.carriers[carrier][field]).filter(Number.isFinite));
-  const who = best ? CARRIER_NAMES[best] : keys.length === CARRIER_KEYS.length ? '三网' : '两网';
+/** What a part of the score was read from: a landing node from the source it was judged by (`via`), a line node from every carrier. */
+function basis(node, key, via) {
+  const keys = via ? [via] : CARRIER_KEYS.filter(carrier => node.sources[carrier]);
+  const average = field => mean(keys.map(source => node.sources[source][field]).filter(Number.isFinite));
+  const place = RELAY_KEYS.includes(via) ? SOURCE_NAMES[via] : null;
+  const who = via ? SOURCE_NAMES[via] : keys.length === CARRIER_KEYS.length ? '三网' : '两网';
   const say = (...facts) => facts.filter(Boolean).join('，');
   if (key === 'stability') {
     const peak = average('peakLoss');
-    return say(`${who}${best ? '最稳' : '平均'}：丢包 ${percent(average('meanLoss'))}`, peak !== null && `晚高峰 ${percent(peak)}`, `同城波动 ±${Math.round(average('drift'))} ms`);
+    return say(`${place ? `从${place}测` : via ? `按${who}算` : `${who}平均`}：丢包 ${percent(average('meanLoss'))}`, peak !== null && `晚高峰 ${percent(peak)}`, `${place ? '' : '同城'}波动 ±${Math.round(average('drift'))} ms`);
   }
   if (key === 'latency') {
-    const dead = keys.filter(carrier => node.carriers[carrier].median === null).map(carrier => CARRIER_NAMES[carrier]);
-    return say(`${who}中位 ${Math.round(average('median'))} ms`, dead.length > 0 && `${dead.join('、')}不通`);
+    const ms = Math.round(average('median'));
+    if (place) return `国内到${place}约 ${FIRST_LEG[via]} ms，${place}到它 ${ms} ms`;
+    const dead = keys.filter(source => node.sources[source].median === null).map(source => SOURCE_NAMES[source]);
+    return say(`${who}中位 ${ms} ms`, dead.length > 0 && `${dead.join('、')}不通`);
   }
   if (key === 'price') {
     const { currency, fx } = board.money();
@@ -280,19 +290,30 @@ function basis(node, key, best) {
   return say(node.risk === null ? '风险未知' : `风险 ${Math.round(node.risk)}%`, node.native !== null && (node.native ? '原生' : '广播'), AI_BLOCKED.has(node.cc) && `${regionName(node.cc)}不在主流 AI 服务的支持地区`);
 }
 function scoreBlock(node) {
-  const { parts, best, note } = node.scores[board.role];
+  const { parts, via, note } = node.scores[board.role];
   const list = parts.map(part => {
     const share = part.value / part.max * 100;
-    return `<li data-tone="${scoreTone(share)}"><span>${PART_NAMES[part.key]}</span><span class="meter"><i style="width:${share.toFixed(0)}%"></i></span><b>${Math.round(part.value)}<small>/${part.max}</small></b><em>${esc(basis(node, part.key, best))}</em></li>`;
+    return `<li data-tone="${scoreTone(share)}"><span>${PART_NAMES[part.key]}</span><span class="meter"><i style="width:${share.toFixed(0)}%"></i></span><b>${Math.round(part.value)}<small>/${part.max}</small></b><em>${esc(basis(node, part.key, via))}</em></li>`;
   }).join('');
   return `<div class="dn-score">${scoreRing(node, board.role)}<div class="dn-parts"><div class="nb-seg" role="group" aria-label="评分用途">${roleButtons(role => ` <b>${node.scores[role].total ?? '—'}</b>`)}</div>${list ? `<ul>${list}</ul>` : `<p>${note}</p>`}</div></div>`;
 }
 
+/** The readings from China and, once there are any, from overseas; the ones the chosen score is read from come first. */
+function netBlocks(node) {
+  const block = (title, keys) => `<h3>${title}</h3><div class="dn-nets">${keys.map(key => drawerNet(node, key)).join('')}</div>`;
+  const blocks = [block('从国内三网测', CARRIER_KEYS)];
+  if (RELAY_KEYS.some(key => node.sources[key])) blocks.push(block('从海外机房测', RELAY_KEYS));
+  return (board.role === 'landing' ? blocks.reverse() : blocks).join('');
+}
+
 /** The strips as text: every reading with its time, for touch, keyboard and screen readers. */
 function readings(node) {
+  const keys = [...CARRIER_KEYS, ...RELAY_KEYS].filter(key => CARRIER_KEYS.includes(key) || node.sources[key]);
   const cell = reading => (reading ? `${msText(reading[0])}${reading[0] === null ? '' : ' ms'}${reading[1] > 0 ? ` / 丢 ${percent(reading[1])}` : ''}` : '—');
-  return `<details class="dn-log"${$('node-body').querySelector('.dn-log')?.open ? ' open' : ''}><summary>最近 ${node.pings.length} 次读数</summary><div class="table-wrap"><table class="vps-table"><thead><tr><th>时间</th>${CARRIER_KEYS.map(key => `<th>${CARRIER_NAMES[key]}</th>`).join('')}</tr></thead><tbody>${[...node.pings].reverse().map(sample => `<tr><td>${clock(sample.at)}</td>${CARRIER_KEYS.map(key => `<td>${cell(sample[key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+  return `<details class="dn-log"${$('node-body').querySelector('.dn-log')?.open ? ' open' : ''}><summary>最近 ${node.pings.length} 次读数</summary><div class="table-wrap"><table class="vps-table"><thead><tr><th>时间</th>${keys.map(key => `<th>${SOURCE_NAMES[key]}</th>`).join('')}</tr></thead><tbody>${[...node.pings].reverse().map(sample => `<tr><td>${clock(sample.at)}</td>${keys.map(key => `<td>${cell(sample[key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 }
+
+const siblingMs = node => { const ms = latencyFor(node, board.role); return `<b class="v-${speed(ms)}">${ms === null ? '—' : `${Math.round(ms)} ms`}</b>`; };
 
 function renderDrawer() { keepFocus($('node-body'), paintDrawer); }
 function paintDrawer() {
@@ -319,13 +340,13 @@ function paintDrawer() {
   $('node-body').innerHTML = `
     <header class="dlg-head"><div><h2>${flag(node.cc)}${esc(node.merchantName)}</h2><p class="sub">${esc(node.title)}</p></div><button type="button" class="ghost" data-node-close>关闭</button></header>
     ${scoreBlock(node)}
-    <div class="dn-nets">${CARRIER_KEYS.map(key => drawerNet(node, key)).join('')}</div>
+    ${netBlocks(node)}
     ${node.pings.length ? readings(node) : ''}
     <p class="status">${esc(status)}</p>
     <div class="row"><button type="button" class="accent" data-measure aria-disabled="${Boolean(board.live?.busy || wait)}">${label}</button><button type="button" data-trace${wait ? ' disabled' : ''}>追踪去程</button><a class="btn-link" href="./?ip=${encodeURIComponent(node.ip)}">检测这个 IP</a></div>
     <div class="dn-cols"><section><h3>网络</h3>${kv(rows)}</section>
     <section><h3>套餐 <span class="dn-price">${priceBlock(node)}</span></h3>${offer.length ? kv(offer.map(([name, value]) => [name, esc(value)])) : ''}<p class="dn-links">${[node.offer?.source ? view.link(node.offer.source, '官网套餐') : node.website ? view.link(node.website, '官网') : '', node.ipSource ? view.link(node.ipSource, '测试 IP 出处') : ''].filter(Boolean).join('')}<button type="button" class="link-btn" data-merchant="${esc(node.merchant)}">商家与评价</button></p></section></div>
-    ${siblings.length ? `<h3>同商家节点</h3><ul class="dn-siblings">${siblings.map(item => `<li><button type="button" data-open="${esc(item.id)}"><span>${flag(item.cc)}${esc(item.title)}</span><b class="v-${speed(item.latency)}">${item.latency === null ? '—' : `${Math.round(item.latency)} ms`}</b></button></li>`).join('')}</ul>` : ''}`;
+    ${siblings.length ? `<h3>同商家节点</h3><ul class="dn-siblings">${siblings.map(item => `<li><button type="button" data-open="${esc(item.id)}"><span>${flag(item.cc)}${esc(item.title)}</span>${siblingMs(item)}</button></li>`).join('')}</ul>` : ''}`;
 }
 
 export function openNode(id) {
@@ -384,7 +405,7 @@ function openCompare() {
   $('compare-body').innerHTML = `<header class="dlg-head"><h2>节点对比</h2><button type="button" class="ghost" data-compare-close>关闭</button></header>
     <div class="table-wrap"><table class="vps-table compare"><thead><tr><td></td>${nodes.map(node => `<th scope="col">${esc(node.merchantName)}<span class="nb-sub">${flag(node.cc)}${esc(node.title)}</span></th>`).join('')}</tr></thead><tbody>
     ${Object.entries(ROLES).map(([role, { label }]) => row(`${label}评分`, node => (node.scores[role].total === null ? '' : scoreRing(node, role)), node => -(node.scores[role].total ?? NaN))).join('')}
-    ${CARRIER_KEYS.map(key => row(CARRIER_NAMES[key], node => { const now = node.carriers[key]; return now ? `${now.median === null ? '超时' : `${Math.round(now.median)} ms`} <span class="sub-inline">丢包 ${percent(now.meanLoss)}</span>${strip(node, key)}` : ''; }, node => node.carriers[key]?.median ?? NaN)).join('')}
+    ${[...CARRIER_KEYS, ...RELAY_KEYS].filter(key => CARRIER_KEYS.includes(key) || nodes.some(node => node.sources[key])).map(key => row(SOURCE_NAMES[key], node => { const now = node.sources[key]; return now ? `${now.median === null ? '超时' : `${Math.round(now.median)} ms`} <span class="sub-inline">丢包 ${percent(now.meanLoss)}</span>${strip(node, key)}` : ''; }, node => node.sources[key]?.median ?? NaN)).join('')}
     ${row('月价', node => priceBlock(node).replace('<span class="faint">—</span>', ''), node => monthlyPrice(node, currency, fx) ?? NaN)}
     ${row('IP 风险', node => (node.risk === null ? '' : `${Math.round(node.risk)}%`), node => node.risk ?? NaN)}
     ${row('IP 归属', node => `${nativeTag(node)} ${esc(node.asn || '')}<span class="nb-sub">${esc(node.org || '')}</span>`)}
@@ -407,7 +428,7 @@ function tip(event) {
   if (!reading) { box.hidden = true; return; }
   // A modal dialog sits in the top layer, so the tip has to live inside the open one to be seen above it.
   (svg.closest('dialog') || document.body).append(box);
-  box.innerHTML = `<b>${reading[0] === null ? '超时' : `${Math.round(reading[0])} ms`}</b> 丢包 ${percent(reading[1])}<br>${clock(sample.at)}${reading[2] ? ` ${esc(reading[2])}` : ''}`;
+  box.innerHTML = `<b>${reading[0] === null ? '超时' : `${Math.round(reading[0])} ms`}</b> 丢包 ${percent(reading[1])}<br>${clock(sample.at)}${typeof reading[2] === 'string' ? ` ${esc(reading[2])}` : ''}`;
   box.hidden = false;
   box.style.left = `${Math.min(innerWidth - box.offsetWidth - 8, Math.max(8, event.clientX - box.offsetWidth / 2))}px`;
   box.style.top = `${bounds.top - box.offsetHeight - 6}px`;
