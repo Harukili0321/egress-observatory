@@ -73,7 +73,7 @@ function scoreRing(node, role) {
   return `<div class="nb-score" data-tone="${scoreTone(value)}"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="sr-track" cx="22" cy="22" r="20"/>${value ? `<circle class="sr-arc" cx="22" cy="22" r="20" pathLength="100" stroke-dasharray="${Math.max(.1, value - 2 * CAP)} 100" stroke-dashoffset="-${CAP}"/>` : ''}</svg><strong><span class="sr-only">${ROLES[role].label}评分 </span>${value ?? '—'}</strong></div>`;
 }
 /** The switch between the two uses, on the board and in the drawer; `extra` adds to a label. */
-const roleButtons =(extra = () => '') => Object.entries(ROLES).map(([role, { label }]) => `<button type="button" data-role="${role}" aria-pressed="${board.role === role}">${label}${extra(role)}</button>`).join('');
+const roleButtons = (extra = () => '') => Object.entries(ROLES).map(([role, { label }]) => `<button type="button" data-role="${role}" aria-pressed="${board.role === role}">${label}${extra(role)}</button>`).join('');
 
 function priceBlock(node) {
   const { currency, fx } = board.money();
@@ -250,27 +250,34 @@ const clock = at => view.beijingTime(at).slice(5);
 function drawerNet(node, key) {
   const now = node.carriers[key];
   if (!now) return `<section class="dn-net"><header><h3>${CARRIER_NAMES[key]}</h3><b class="faint">待测</b></header></section>`;
-  const rows = [['平均丢包', percent(now.meanLoss)], ['晚高峰丢包', now.peakLoss === null ? '—' : percent(now.peakLoss)], ['延迟中位', now.median === null ? '—' : `${Math.round(now.median)} ms`], ['波动', now.drift === null ? '—' : `±${Math.round(now.drift)} ms`], ['探针', esc(now.city || '—')]];
-  return `<section class="dn-net"><header><h3>${CARRIER_NAMES[key]}</h3><span class="nb-loss l-${lossTone(now.loss)}">${now.loss > 0 ? `丢 ${percent(now.loss)}` : ''}</span><b class="v-${speed(now.avg)}">${msText(now.avg)}${now.avg === null ? '' : '<i>ms</i>'}</b></header>
+  const rows = [['本次丢包', percent(now.loss)], ['平均丢包', percent(now.meanLoss)], ['晚高峰丢包', now.peakLoss === null ? '—' : percent(now.peakLoss)], ['延迟中位', now.median === null ? '—' : `${Math.round(now.median)} ms`], ['同城波动', now.drift === null ? '—' : `±${Math.round(now.drift)} ms`], ['探针', esc(now.city || '—')]];
+  return `<section class="dn-net"><header><h3>${CARRIER_NAMES[key]}</h3><b class="v-${speed(now.avg)}">${msText(now.avg)}${now.avg === null ? '' : '<i>ms</i>'}</b></header>
     ${strip(node, key, { height: 44 })}
     <dl>${rows.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl></section>`;
 }
 
 const PART_NAMES = { stability: '稳定性', latency: '延迟', price: '价格', exit: '出口 IP' };
-/** The readings a part of the score was taken from. A landing node is read on its steadiest carrier, a line node on all. */
+/** What a part of the score was read from. A landing node is read on its steadiest carrier, a line node on all of them. */
 function basis(node, key, best) {
-  const read = best ? [node.carriers[best]] : CARRIER_KEYS.map(carrier => node.carriers[carrier]).filter(Boolean);
-  const average = field => mean(read.map(item => item[field]).filter(Number.isFinite));
-  const { currency, fx } = board.money();
-  const price = monthlyPrice(node, currency, fx);
-  const traffic = node.offer?.trafficGB?.[0];
-  const text = {
-    stability: () => [`${best ? `${CARRIER_NAMES[best]}最稳` : '三网平均'}：丢包 ${percent(average('meanLoss'))}`, average('peakLoss') === null ? '' : `晚高峰 ${percent(average('peakLoss'))}`, `波动 ±${Math.round(average('drift'))} ms`],
-    latency: () => [`${best ? CARRIER_NAMES[best] : '三网'}中位 ${Math.round(average('median'))} ms`],
-    price: () => (price === null ? ['没有读到官网价格'] : [`${view.money(price, currency)}/月起`, traffic > 0 ? `每 TB 流量 ${view.money(price / traffic * 1000, currency)}` : '']),
-    exit: () => [node.risk === null ? '风险未知' : `风险 ${Math.round(node.risk)}%`, node.native === null ? '' : node.native ? '原生' : '广播', AI_BLOCKED.has(node.cc) ? `${regionName(node.cc)}不在主流 AI 服务的支持地区` : ''],
-  }[key]();
-  return text.filter(Boolean).join('，');
+  const keys = best ? [best] : CARRIER_KEYS.filter(carrier => node.carriers[carrier]);
+  const average = field => mean(keys.map(carrier => node.carriers[carrier][field]).filter(Number.isFinite));
+  const who = best ? CARRIER_NAMES[best] : keys.length === CARRIER_KEYS.length ? '三网' : '两网';
+  const say = (...facts) => facts.filter(Boolean).join('，');
+  if (key === 'stability') {
+    const peak = average('peakLoss');
+    return say(`${who}${best ? '最稳' : '平均'}：丢包 ${percent(average('meanLoss'))}`, peak !== null && `晚高峰 ${percent(peak)}`, `同城波动 ±${Math.round(average('drift'))} ms`);
+  }
+  if (key === 'latency') {
+    const dead = keys.filter(carrier => node.carriers[carrier].median === null).map(carrier => CARRIER_NAMES[carrier]);
+    return say(`${who}中位 ${Math.round(average('median'))} ms`, dead.length > 0 && `${dead.join('、')}不通`);
+  }
+  if (key === 'price') {
+    const { currency, fx } = board.money();
+    const price = monthlyPrice(node, currency, fx);
+    const traffic = node.offer?.trafficGB?.[0];
+    return price === null ? '没有读到官网价格' : say(`${view.money(price, currency)}/月起`, traffic > 0 && `每 TB 流量 ${view.money(price / traffic * 1000, currency)}`);
+  }
+  return say(node.risk === null ? '风险未知' : `风险 ${Math.round(node.risk)}%`, node.native !== null && (node.native ? '原生' : '广播'), AI_BLOCKED.has(node.cc) && `${regionName(node.cc)}不在主流 AI 服务的支持地区`);
 }
 function scoreBlock(node) {
   const { parts, best, note } = node.scores[board.role];
