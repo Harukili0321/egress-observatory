@@ -19,23 +19,24 @@
   <title>VPS 测评 · Egress</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css?v=3.14">
-  <link rel="stylesheet" href="./vps.css?v=5">
-  <!-- Cache versions for this page. Shared modules (config, util, captcha) use the same version as index.html. -->
+  <link rel="stylesheet" href="./vps.css?v=6">
+  <!-- Cache versions for this page. Shared modules (config, ai-regions, util, captcha) use the same version as index.html. -->
   <script type="importmap">
   {
     "imports": {
       "./config.js": "./config.js?v=workers1",
+      "./src/ai-regions.js": "./src/ai-regions.js?v=1",
       "./src/captcha.js": "./src/captcha.js?v=4.3",
       "./src/util.js": "./src/util.js?v=4.1",
       "./src/vps-api.js": "./src/vps-api.js?v=4",
       "./src/vps-bench.js": "./src/vps-bench.js?v=1",
-      "./src/vps-board.js": "./src/vps-board.js?v=2",
+      "./src/vps-board.js": "./src/vps-board.js?v=3",
       "./src/vps-catalog.js": "./src/vps-catalog.js?v=5",
-      "./src/vps-fixtures.js": "./src/vps-fixtures.js?v=5",
+      "./src/vps-fixtures.js": "./src/vps-fixtures.js?v=6",
       "./src/vps-mock.js": "./src/vps-mock.js?v=1",
-      "./src/vps-nodes.js": "./src/vps-nodes.js?v=1",
+      "./src/vps-nodes.js": "./src/vps-nodes.js?v=2",
       "./src/vps-route.js": "./src/vps-route.js?v=1",
-      "./src/vps-views.js": "./src/vps-views.js?v=5"
+      "./src/vps-views.js": "./src/vps-views.js?v=6"
     }
   }
   </script>
@@ -73,13 +74,14 @@
           <div id="nb-toggles" class="nb-chips" role="group" aria-label="筛选"></div>
           <input id="nb-q" type="search" placeholder="商家、机房、IP 或 ASN" aria-label="搜索节点" autocomplete="off">
           <input id="nb-max" type="number" min="0" step="1" inputmode="decimal" placeholder="月价上限" aria-label="月价上限">
+          <div id="nb-role" class="nb-seg" role="group" aria-label="评分用途"></div>
           <div id="nb-sort" class="nb-seg" role="group" aria-label="排序"></div>
           <div class="nb-seg" role="group" aria-label="币种"><button type="button" data-cur="CNY" aria-pressed="true">¥</button><button type="button" data-cur="USD" aria-pressed="false">$</button></div>
           <div class="nb-seg" role="group" aria-label="布局"><button type="button" data-layout="rows" aria-pressed="true">列表</button><button type="button" data-layout="cards" aria-pressed="false">卡片</button></div>
         </div>
       </div>
       <p id="nb-note" class="nb-note" role="status" hidden><span id="nb-note-text"></span><button type="button" class="link-btn" data-patrol>重新读取</button></p>
-      <div id="nb-head" class="nb-head" hidden><span>实测分</span><span>节点</span><span class="nb-legend">三网实测<em>柱高是延迟，颜色是丢包</em><i class="k-good"></i>无<i class="k-warn"></i>10% 以内<i class="k-bad"></i>更高</span><span>IP 与线路</span><span>配置</span><span class="num">月价</span><span></span></div>
+      <div id="nb-head" class="nb-head" hidden><span>评分</span><span>节点</span><span class="nb-legend">三网实测<em>柱高是延迟，颜色是丢包</em><i class="k-good"></i>无<i class="k-warn"></i>10% 以内<i class="k-bad"></i>更高</span><span>IP 与线路</span><span>配置</span><span class="num">月价</span><span></span></div>
       <p id="nb-key" class="nb-legend nb-key" hidden><em>柱高是延迟，颜色是丢包</em><i class="k-good"></i>无<i class="k-warn"></i>10% 以内<i class="k-bad"></i>更高</p>
       <ul id="nb-list" class="nb-list"></ul>
       <p id="nb-empty" class="nb-empty">正在读取节点…</p>

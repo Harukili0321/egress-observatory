@@ -469,23 +469,26 @@
 
 /* Node drawer */
 .node-drawer { width: min(620px, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; border-width: 0 0 0 1px; border-radius: 0; }
-.dn-score { display: flex; align-items: center; gap: 24px; margin: 14px 0 16px; }
+.dn-score { display: flex; align-items: flex-start; gap: 24px; margin: 14px 0 16px; }
 .dn-score .nb-score { flex: none; width: 96px; height: 96px; }
 .dn-score .nb-score strong { font-size: 32px; }
-.dn-score ul { flex: 1; display: grid; gap: 8px; font-size: 12px; color: var(--muted); }
-.dn-score li { display: grid; grid-template-columns: 52px minmax(0, 1fr) 44px; align-items: center; gap: 10px; }
-.dn-score li:only-child { display: block; }
+.dn-parts { flex: 1; min-width: 0; }
+.dn-score ul { display: grid; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--muted); }
+.dn-score li { display: grid; grid-template-columns: 52px minmax(0, 1fr) 44px; align-items: center; gap: 1px 10px; }
+.dn-score li em { grid-column: 2 / -1; font-style: normal; color: var(--text-2); }
+.dn-score p { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
 .vps .dn-score .meter { max-width: none; height: 6px; border-radius: 3px; }
 .dn-score .meter i { border-radius: 3px; background: var(--tone); }
 .dn-score b { text-align: right; font-size: 13px; font-weight: 650; color: var(--text); }
 .dn-score small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.dn-score .nb-seg b { margin-left: 4px; color: inherit; }
 .vps-dialog h2 .flag { width: 24px; height: 18px; vertical-align: -1px; margin-right: 8px; }
 .compare th .flag, .dn-siblings .flag { margin-right: 6px; }
 .compare th .flag { vertical-align: -3px; }
 .dn-nets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; padding: 14px 0; border-block: 1px solid var(--border); }
 .vps-dialog .dn-net h3 { margin: 0; }
-.dn-net header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
-.dn-net header b { font-size: 20px; font-weight: 700; }
+.dn-net header { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; }
+.dn-net header b { margin-left: auto; font-size: 20px; font-weight: 700; }
 .dn-net .strip { height: 44px; }
 .dn-net dl { margin-top: 8px; font-size: 12px; }
 .dn-net dl div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }

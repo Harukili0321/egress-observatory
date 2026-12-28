@@ -3,6 +3,7 @@
  * Hop and network addresses are documentation ranges; the VPS networks use documentation ASNs (AS64496–AS64511).
  * Scenarios: normal (default), old (backend without VPS routes), down (backend unreachable), ratelimit.
  */
+import { isEveningPeak } from './vps-views.js';
 
 const SCENARIOS = {
   normal: { label: '后端正常' },
@@ -94,7 +95,7 @@ function nodeRecords(from, to) {
     const pings = [];
     for (let back = from; back >= to; back -= 1) {
       const sample = { at: hoursAgo(back * 3 + 0.3) };
-      const evening = back % 8 < 2;
+      const evening = isEveningPeak(sample.at);
       ['CT', 'CU', 'CM'].forEach((key, index) => {
         const wobble = ((back * 7 + index * 5 + rowIndex * 3) % 9) - 4;
         const dead = pattern === 'down' && (back < 2 || key === 'CT');
