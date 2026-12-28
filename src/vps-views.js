@@ -54,10 +54,9 @@ export function beijingTime(value) {
   const parts = Object.fromEntries(BEIJING.formatToParts(date).map(part => [part.type, part.value]));
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
 }
-/** China evening peak: 20:00–23:00 Beijing time. */
+/** China evening peak: 20:00–23:00 Beijing time, which is UTC+8 all year. */
 export function isEveningPeak(value) {
-  const date = value instanceof Date ? value : new Date(value);
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', hour12: false }).format(date));
+  const hour = (new Date(value).getTime() / 3600e3 + 8) % 24;
   return hour >= 20 && hour < 23;
 }
 export const dateOnly = value => {

@@ -70,7 +70,7 @@ export const GEO_FAMILY = Object.freeze({
 
 const TYPE_LABEL = { residential: '家宽', mobile: '移动网络', business: '商业宽带', hosting: '机房', education: '教育网' };
 const USE_NAMES = { ai: 'AI 服务', account: '注册付款', stream: '流媒体', social: '社媒', mail: '直接发信' };
-export const AI_BLOCKED = new Set(['CN', 'HK', 'MO', 'RU', 'BY', 'IR', 'KP', 'SY', 'CU']);
+export { AI_BLOCKED };
 const NOW = () => Date.now();
 /** Score of a clean IP without positive evidence; bonuses (up to BONUS_CAP) lift it towards 100. */
 export const BASE = 92;
@@ -81,6 +81,7 @@ export const UNSURE = 0.6;
 const ASN_RELIEF = 0.2;
 
 import { zoneOffset, sameIP, cidrContains, parseIP } from './util.js';
+import { AI_BLOCKED } from './ai-regions.js';
 
 /** Main languages per country, used only for the browser-language consistency hint. */
 const COUNTRY_LANGS = {

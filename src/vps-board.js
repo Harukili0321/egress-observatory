@@ -2,11 +2,12 @@
  * Node board: one row (or card) per node with the three carriers' signal strips, filters, the node drawer and the
  * side-by-side comparison. A strip holds the last 24 patrols: bar height is latency, bar colour is packet loss.
  */
+import { AI_BLOCKED } from './ai-regions.js';
 import { esc } from './util.js';
 import * as api from './vps-api.js';
 import { mock } from './vps-mock.js';
 import * as view from './vps-views.js';
-import { CARRIER_KEYS, CARRIER_NAMES, SLOTS, SORTS, TOGGLES, describeNode, matches, mergePings, monthlyPrice, regionName, sortNodes } from './vps-nodes.js';
+import { CARRIER_KEYS, CARRIER_NAMES, ROLES, SLOTS, SORTS, TOGGLES, describeNode, matches, mean, mergePings, monthlyPrice, regionName, sortNodes } from './vps-nodes.js';
 
 const $ = id => document.getElementById(id);
 const stored = key => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -18,6 +19,7 @@ const board = {
   list: [], records: {}, nodes: [], byId: new Map(), merchants: new Map(), failed: false, loaded: false,
   region: '', toggles: new Set(), compare: new Set(), open: null, live: null,
   sort: SORTS[stored('egress-vps-sort')] ? stored('egress-vps-sort') : 'score',
+  role: ROLES[stored('egress-vps-role')] ? stored('egress-vps-role') : 'line',
   layout: stored('egress-vps-layout') === 'cards' ? 'cards' : 'rows',
   money: () => ({ currency: 'CNY', fx: null }), onStats: () => {}, probe: () => {},
 };
@@ -64,9 +66,14 @@ function shortTitle(node) {
   return node.title.startsWith(place) ? node.title.slice(place.length) : node.title;
 }
 
-/** 实测分 as a ring: the arc is the score and its colour the grade. The round caps are part of the arc's length. */
+/** A score as a ring: the arc is the score and its colour the grade. The round caps are part of the arc's length. */
 const CAP = 1.3;
-const scoreRing = value => `<div class="nb-score" data-tone="${scoreTone(value)}"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="sr-track" cx="22" cy="22" r="20"/>${value ? `<circle class="sr-arc" cx="22" cy="22" r="20" pathLength="100" stroke-dasharray="${Math.max(.1, value - 2 * CAP)} 100" stroke-dashoffset="-${CAP}"/>` : ''}</svg><strong><span class="sr-only">实测分 </span>${value ?? '—'}</strong></div>`;
+function scoreRing(node, role) {
+  const value = node.scores[role].total;
+  return `<div class="nb-score" data-tone="${scoreTone(value)}"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="sr-track" cx="22" cy="22" r="20"/>${value ? `<circle class="sr-arc" cx="22" cy="22" r="20" pathLength="100" stroke-dasharray="${Math.max(.1, value - 2 * CAP)} 100" stroke-dashoffset="-${CAP}"/>` : ''}</svg><strong><span class="sr-only">${ROLES[role].label}评分 </span>${value ?? '—'}</strong></div>`;
+}
+/** The switch between the two uses, on the board and in the drawer; `extra` adds to a label. */
+const roleButtons = (extra = () => '') => Object.entries(ROLES).map(([role, { label }]) => `<button type="button" data-role="${role}" aria-pressed="${board.role === role}">${label}${extra(role)}</button>`).join('');
 
 function priceBlock(node) {
   const { currency, fx } = board.money();
@@ -115,7 +122,7 @@ function nodeItem(node) {
   const spec = specs(node.offer);
   const checked = board.compare.has(node.id);
   return `<li class="node" data-node="${esc(node.id)}">
-    ${scoreRing(node.score.total)}
+    ${scoreRing(node, board.role)}
     <div class="nb-id">
       <div class="nb-name">${flag(node.cc)}<button type="button" class="nb-open" data-open="${esc(node.id)}">${esc(node.merchantName)}</button><span class="nb-place">${esc(regionName(node.region))}</span></div>
       <div class="nb-title" title="${esc(node.title)}">${esc(shortTitle(node))}</div>
@@ -131,7 +138,7 @@ function nodeItem(node) {
 }
 
 /** Re-render without losing the reader's place: the control that had focus gets it back in the new markup. */
-const FOCUS_KEYS = ['open', 'copy', 'compare', 'region', 'toggle', 'sort', 'layout', 'measure', 'trace', 'nodeClose', 'merchant', 'drop', 'compareOpen'];
+const FOCUS_KEYS = ['open', 'copy', 'compare', 'region', 'toggle', 'role', 'sort', 'layout', 'measure', 'trace', 'nodeClose', 'merchant', 'drop', 'compareOpen'];
 const attribute = key => `data-${key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`;
 function keepFocus(box, render) {
   const held = document.activeElement;
@@ -175,9 +182,10 @@ function paintBoard() {
     const count = board.nodes.filter(node => matches(node, f, key) && item.match(node)).length;
     return chip('data-toggle', key, item.label, count, on);
   }).join('');
+  $('nb-role').innerHTML = roleButtons();
   $('nb-sort').innerHTML = Object.entries(SORTS).map(([key, label]) => `<button type="button" data-sort="${key}" aria-pressed="${board.sort === key}">${label}</button>`).join('');
   for (const button of document.querySelectorAll('[data-layout]')) button.setAttribute('aria-pressed', String(button.dataset.layout === board.layout));
-  const rows = sortNodes(board.nodes.filter(node => matches(node, f)), board.sort, f.currency, f.fx);
+  const rows = sortNodes(board.nodes.filter(node => matches(node, f)), board.sort, { role: board.role, ...f });
   const list = $('nb-list');
   list.dataset.view = board.layout;
   $('nb-head').hidden = board.layout === 'cards' || !rows.length;
@@ -242,10 +250,42 @@ const clock = at => view.beijingTime(at).slice(5);
 function drawerNet(node, key) {
   const now = node.carriers[key];
   if (!now) return `<section class="dn-net"><header><h3>${CARRIER_NAMES[key]}</h3><b class="faint">待测</b></header></section>`;
-  const range = Number.isFinite(now.min) ? `${Math.round(now.min)}–${Math.round(now.max)} ms` : '—';
+  const rows = [['本次丢包', percent(now.loss)], ['平均丢包', percent(now.meanLoss)], ['晚高峰丢包', now.peakLoss === null ? '—' : percent(now.peakLoss)], ['延迟中位', now.median === null ? '—' : `${Math.round(now.median)} ms`], ['同城波动', now.drift === null ? '—' : `±${Math.round(now.drift)} ms`], ['探针', esc(now.city || '—')]];
   return `<section class="dn-net"><header><h3>${CARRIER_NAMES[key]}</h3><b class="v-${speed(now.avg)}">${msText(now.avg)}${now.avg === null ? '' : '<i>ms</i>'}</b></header>
     ${strip(node, key, { height: 44 })}
-    <dl><div><dt>丢包</dt><dd>${percent(now.loss)}</dd></div><div><dt>中位</dt><dd>${now.median === null ? '—' : `${Math.round(now.median)} ms`}</dd></div><div><dt>波动</dt><dd>${range}</dd></div><div><dt>探针</dt><dd>${esc(now.city || '—')}</dd></div></dl></section>`;
+    <dl>${rows.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl></section>`;
+}
+
+const PART_NAMES = { stability: '稳定性', latency: '延迟', price: '价格', exit: '出口 IP' };
+/** What a part of the score was read from. A landing node is read on its steadiest carrier, a line node on all of them. */
+function basis(node, key, best) {
+  const keys = best ? [best] : CARRIER_KEYS.filter(carrier => node.carriers[carrier]);
+  const average = field => mean(keys.map(carrier => node.carriers[carrier][field]).filter(Number.isFinite));
+  const who = best ? CARRIER_NAMES[best] : keys.length === CARRIER_KEYS.length ? '三网' : '两网';
+  const say = (...facts) => facts.filter(Boolean).join('，');
+  if (key === 'stability') {
+    const peak = average('peakLoss');
+    return say(`${who}${best ? '最稳' : '平均'}：丢包 ${percent(average('meanLoss'))}`, peak !== null && `晚高峰 ${percent(peak)}`, `同城波动 ±${Math.round(average('drift'))} ms`);
+  }
+  if (key === 'latency') {
+    const dead = keys.filter(carrier => node.carriers[carrier].median === null).map(carrier => CARRIER_NAMES[carrier]);
+    return say(`${who}中位 ${Math.round(average('median'))} ms`, dead.length > 0 && `${dead.join('、')}不通`);
+  }
+  if (key === 'price') {
+    const { currency, fx } = board.money();
+    const price = monthlyPrice(node, currency, fx);
+    const traffic = node.offer?.trafficGB?.[0];
+    return price === null ? '没有读到官网价格' : say(`${view.money(price, currency)}/月起`, traffic > 0 && `每 TB 流量 ${view.money(price / traffic * 1000, currency)}`);
+  }
+  return say(node.risk === null ? '风险未知' : `风险 ${Math.round(node.risk)}%`, node.native !== null && (node.native ? '原生' : '广播'), AI_BLOCKED.has(node.cc) && `${regionName(node.cc)}不在主流 AI 服务的支持地区`);
+}
+function scoreBlock(node) {
+  const { parts, best, note } = node.scores[board.role];
+  const list = parts.map(part => {
+    const share = part.value / part.max * 100;
+    return `<li data-tone="${scoreTone(share)}"><span>${PART_NAMES[part.key]}</span><span class="meter"><i style="width:${share.toFixed(0)}%"></i></span><b>${Math.round(part.value)}<small>/${part.max}</small></b><em>${esc(basis(node, part.key, best))}</em></li>`;
+  }).join('');
+  return `<div class="dn-score">${scoreRing(node, board.role)}<div class="dn-parts"><div class="nb-seg" role="group" aria-label="评分用途">${roleButtons(role => ` <b>${node.scores[role].total ?? '—'}</b>`)}</div>${list ? `<ul>${list}</ul>` : `<p>${note}</p>`}</div></div>`;
 }
 
 /** The strips as text: every reading with its time, for touch, keyboard and screen readers. */
@@ -278,7 +318,7 @@ function paintDrawer() {
   const label = live?.busy ? '测量中…' : board.live?.busy ? '另一个节点测量中' : '现在测一次';
   $('node-body').innerHTML = `
     <header class="dlg-head"><div><h2>${flag(node.cc)}${esc(node.merchantName)}</h2><p class="sub">${esc(node.title)}</p></div><button type="button" class="ghost" data-node-close>关闭</button></header>
-    <div class="dn-score">${scoreRing(node.score.total)}<ul>${node.score.parts.map(part => { const share = part.value / part.max * 100; return `<li data-tone="${scoreTone(share)}"><span>${part.name}</span><span class="meter"><i style="width:${share.toFixed(0)}%"></i></span><b>${Math.round(part.value)}<small>/${part.max}</small></b></li>`; }).join('') || '<li>测到两个以上运营商后给分</li>'}</ul></div>
+    ${scoreBlock(node)}
     <div class="dn-nets">${CARRIER_KEYS.map(key => drawerNet(node, key)).join('')}</div>
     ${node.pings.length ? readings(node) : ''}
     <p class="status">${esc(status)}</p>
@@ -343,7 +383,7 @@ function openCompare() {
   const spec = name => node => esc(specs(node.offer)[name] || '');
   $('compare-body').innerHTML = `<header class="dlg-head"><h2>节点对比</h2><button type="button" class="ghost" data-compare-close>关闭</button></header>
     <div class="table-wrap"><table class="vps-table compare"><thead><tr><td></td>${nodes.map(node => `<th scope="col">${esc(node.merchantName)}<span class="nb-sub">${flag(node.cc)}${esc(node.title)}</span></th>`).join('')}</tr></thead><tbody>
-    ${row('实测分', node => (node.score.total === null ? '' : scoreRing(node.score.total)), node => (node.score.total === null ? NaN : -node.score.total))}
+    ${Object.entries(ROLES).map(([role, { label }]) => row(`${label}评分`, node => (node.scores[role].total === null ? '' : scoreRing(node, role)), node => -(node.scores[role].total ?? NaN))).join('')}
     ${CARRIER_KEYS.map(key => row(CARRIER_NAMES[key], node => { const now = node.carriers[key]; return now ? `${now.median === null ? '超时' : `${Math.round(now.median)} ms`} <span class="sub-inline">丢包 ${percent(now.meanLoss)}</span>${strip(node, key)}` : ''; }, node => node.carriers[key]?.median ?? NaN)).join('')}
     ${row('月价', node => priceBlock(node).replace('<span class="faint">—</span>', ''), node => monthlyPrice(node, currency, fx) ?? NaN)}
     ${row('IP 风险', node => (node.risk === null ? '' : `${Math.round(node.risk)}%`), node => node.risk ?? NaN)}
@@ -403,6 +443,7 @@ export function initBoard({ merchants, money, onStats, probe }) {
       el.dataset.done = done; setTimeout(() => delete el.dataset.done, 1600);
     } else if ((el = hit('[data-region]'))) { board.region = el.dataset.region; renderBoard(); }
     else if ((el = hit('[data-toggle]'))) { const key = el.dataset.toggle; if (!board.toggles.delete(key)) board.toggles.add(key); renderBoard(); }
+    else if ((el = hit('[data-role]'))) { board.role = el.dataset.role; store('egress-vps-role', board.role); renderBoard(); if (board.open) renderDrawer(); }
     else if ((el = hit('[data-sort]'))) { board.sort = el.dataset.sort; store('egress-vps-sort', board.sort); renderBoard(); }
     else if ((el = hit('[data-layout]'))) { board.layout = el.dataset.layout; store('egress-vps-layout', board.layout); renderBoard(); }
     else if (hit('[data-clear]')) { board.region = ''; board.toggles.clear(); $('nb-q').value = ''; $('nb-max').value = ''; renderBoard(); $('nb-q').focus(); }
